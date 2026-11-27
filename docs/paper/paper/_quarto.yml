@@ -21,7 +21,7 @@ format:
 execute:
   freeze: false
   echo: false       # hide code globally
-  keep-md: true
+  keep-md: true     # for paper debugging
 
 number-sections: true
 
@@ -29,6 +29,6 @@ bibliography: references.bib
 csl: springer-basic-brackets.csl
 link-citations: true
 
-project-url: https://github.com/alexvoronov/VeSMA/
+project-url: https://github.com/MolecularAI/VeSMA
 
 jupyter: python3
