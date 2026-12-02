@@ -12,17 +12,17 @@ The project requires Python 3.14 or later. Development uses a local environment:
 uv sync --extra dev
 ```
 
-Common installations are:
+Common installations directly from GitHub are (`vesma` on PyPI is an unrelated package):
 
 ```bash
 # CPU core
-python -m pip install vesma
+python -m pip install "git+https://github.com/MolecularAI/VeSMA.git"
 
 # CPU plus RDKit interoperability/reference tools
-python -m pip install 'vesma[rdkit]'
+python -m pip install "vesma[rdkit] @ git+https://github.com/MolecularAI/VeSMA.git"
 
 # NVIDIA CUDA 12 through CuPy (Linux x86-64)
-python -m pip install 'vesma[cuda]'
+python -m pip install "vesma[cuda] @ git+https://github.com/MolecularAI/VeSMA.git"
 ```
 
 For CUDA, install a compatible NVIDIA driver before the `cuda` extra. Metal is available on supported Apple macOS systems without a Python extra; the backend compiles its Objective-C++/Metal bridge on first use with Apple's `clang++` and frameworks.
