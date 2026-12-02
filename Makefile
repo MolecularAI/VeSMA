@@ -1,5 +1,5 @@
 .PHONY: \
-	all test check sync-dev sync-cuda paper-render paper-si-render paper-approval-bundle \
+	all test check sync-dev sync-cuda paper-render paper-si-render paper-social-images paper-approval-bundle \
 	paper-release-check \
 	bench-audit-rules-keys \
 	bench-rdkit bench-rdchiral bench-precursor-audit \
@@ -726,9 +726,20 @@ bench-fanout-depth: bench-fanout-depth-cuda
 # --------------------------------------------------------------------------- #
 # Paper
 # --------------------------------------------------------------------------- #
+RSVG_CONVERT ?= $(shell command -v rsvg-convert 2>/dev/null || echo /opt/homebrew/bin/rsvg-convert)
+PAPER_OUTPUT_DIR := docs/paper/paper/_output
+PAPER_PIPELINE_SVG := docs/paper/paper/figures/vesma-pipeline.svg
+
+# Web-friendly PNGs (GitHub Social Preview 1280x640, LinkedIn landscape 2400x1254 @2x).
+paper-social-images:
+	mkdir -p $(PAPER_OUTPUT_DIR)
+	$(RSVG_CONVERT) --background-color white --page-width 1280 --page-height 640 --width 1200 --keep-aspect-ratio --left 40 --top 29 $(PAPER_PIPELINE_SVG) -o $(PAPER_OUTPUT_DIR)/vesma-pipeline-github-social.png
+	$(RSVG_CONVERT) --background-color white --page-width 2400 --page-height 1254 --width 2280 --keep-aspect-ratio --left 60 --top 74 $(PAPER_PIPELINE_SVG) -o $(PAPER_OUTPUT_DIR)/vesma-pipeline-linkedin.png
+
 PAPER_FORMAT ?= all
 paper-render:
 	HOME="$(QUARTO_HOME)" QUARTO_PYTHON="$(PWD)/$(PYTHON)" /usr/local/bin/quarto render docs/paper/paper/index.qmd --to $(PAPER_FORMAT) --execute
+	$(MAKE) paper-social-images
 
 paper-si-render:
 	HOME="$(QUARTO_HOME)" QUARTO_PYTHON="$(PWD)/$(PYTHON)" /usr/local/bin/quarto render docs/paper/paper/si.qmd --to $(PAPER_FORMAT) --execute
