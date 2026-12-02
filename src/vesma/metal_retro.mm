@@ -56,7 +56,7 @@ static uint32_t s_config_row_count = 0;
 // string below and cannot `#include` anything, so these are genuinely separate declarations of
 // one number -- and `vesma.limits` holds a third. `constants_probe` reports both sides of every
 // one of them so a test can compare all three rather than trusting these comments.
-static const size_t MAX_COMPONENTS = 6;
+static const size_t MAX_COMPONENTS = 16;
 static const size_t MAX_REACTION_EDGES = 512;
 static const size_t EDITED_BUCKET = 256;
 // Lanes the WL kernel's threadgroup must carry: its reduction sums `partial_edges[0..WL_THREADS)`,
@@ -160,7 +160,7 @@ using namespace metal;
 #define MAX_REACTION_EDGES 512
 // Output component slots reserved per assignment. Kept in sync with
 // MAX_COMPONENTS_PER_ASSIGNMENT in metal_retro.py.
-#define MAX_COMPONENTS 6
+#define MAX_COMPONENTS 16
 #define AROM_MAX_CYCLES 48
 // Lanes per threadgroup in the standalone WL-hash kernel (one threadgroup/precursor).
 // One SIMD group on Apple GPUs; the host must dispatch this many threads per group.
