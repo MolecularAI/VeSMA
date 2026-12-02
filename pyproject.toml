@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vesma"
-version = "0.1.0"
+version = "0.1.1"
 description = "CPU- and GPU-native reaction-template application for retrosynthetic expansion"
 authors = [
   {name = "Alexey Voronov", email = "alexey.voronov1@astrazeneca.com"},

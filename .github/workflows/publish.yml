@@ -1,0 +1,82 @@
+name: Publish to PyPI
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and verify distributions
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@08807647e7069bb48b6ef5acd8ec9567f424441b # v8.1.0
+        with:
+          enable-cache: true
+
+      - name: Verify release tag matches pyproject.toml version
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          uv run --no-project --python 3.14 python -c '
+          import os, tomllib
+          with open("pyproject.toml", "rb") as f:
+              version = tomllib.load(f)["project"]["version"]
+          tag = os.environ["RELEASE_TAG"]
+          expected = f"v{version}"
+          if tag != expected:
+              raise SystemExit(f"Release tag {tag!r} does not match pyproject.toml version {expected!r}")
+          print(f"Verified tag {tag} matches pyproject.toml version {version}")
+          '
+
+      - name: Build sdist and wheel
+        run: uv build --python 3.14 --out-dir dist
+
+      - name: Smoke-test wheel without optional extras
+        run: |
+          uv run --isolated --no-project --python 3.14 --with dist/*.whl python -c '
+          from pathlib import Path
+          import vesma, vertsy
+          pkg = Path(vesma.__file__).parent
+          mms = sorted(p.name for p in pkg.glob("*.mm"))
+          assert len(mms) == 4, f"Expected 4 Metal .mm files in wheel, got {mms}"
+          rules = vesma.reaction_patterns_from_smarts(
+              ["[C:1](=[O:2])[O:3][C:4]>>[C:1](=[O:2])-[O:3].[C:4]"]
+          )
+          from vesma.cpu_matcher import CpuReactionMatcher
+          precursors, hits = CpuReactionMatcher(rules).match([vesma.cmol_from_smiles("CC(=O)OC")[0]])
+          assert len(hits) == 2
+          print(f"Smoke test passed: {len(mms)} .mm files, {len(hits)} hits")
+          '
+
+      - name: Upload distribution artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/vesma
+    permissions:
+      id-token: write
+
+    steps:
+      - name: Download distribution artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: release-dists
+          path: dist/
+
+      - name: Publish distributions to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
