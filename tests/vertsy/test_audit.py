@@ -11,8 +11,9 @@ from vertsy.audit import auditing_fold, auditing_select, floored
 from vertsy.expansions import expansions_of
 from vertsy.metrics import TROPICAL, prepare_graph
 from vertsy.search import object_mol_array
-from vertsy.similarity import colliding_stock_neighbours, stock_of
+from vertsy.similarity import colliding_stock_neighbours, stock_of, stock_similarity
 from vesma.keyer import rdkit_smiles_keyer as KEYER
+from vesma.rdkit_fingerprints import ecfp4_matrix, parsed_smiles
 
 # Three molecules are enough to reproduce the failure that motivated all of this: a C15 alkyl
 # iodide is not in this stock, and binary ECFP4 gives it byte-identical bits to the C7 that is,
@@ -38,8 +39,12 @@ def leaves_of(state, count: int, value: float) -> np.ndarray:
     return leaves
 
 
+def rdkit_stock_heuristic(smiles: tuple[str, ...] | list[str]):
+    return stock_similarity(parsed_smiles(smiles), fingerprint=ecfp4_matrix, weight=1.0)
+
+
 def test_stock_of_agrees_with_the_keyer_and_vanishes_on_stock() -> None:
-    keys, heuristic = stock_of(STOCK, KEYER, weight=1.0)
+    keys, heuristic = stock_of(STOCK, KEYER, rdkit_stock_heuristic)
 
     assert keys == {KEYER.from_smiles(smi) for smi in STOCK}
     scored = heuristic(object_mol_array([Chem.MolFromSmiles(smi) for smi in STOCK]))
@@ -49,7 +54,7 @@ def test_stock_of_agrees_with_the_keyer_and_vanishes_on_stock() -> None:
 def test_a_non_stock_molecule_can_still_score_zero() -> None:
     # The residue unifying the two stocks cannot remove: fingerprint equality is coarser than
     # molecular identity, so `h = 0` means "in the same ECFP4 class as something buyable".
-    keys, heuristic = stock_of(STOCK, KEYER, weight=1.0)
+    keys, heuristic = stock_of(STOCK, KEYER, rdkit_stock_heuristic)
     mols = [Chem.MolFromSmiles(COLLIDES), Chem.MolFromSmiles(DISTINCT)]
     collides, distinct = heuristic(object_mol_array(mols))
 
@@ -60,7 +65,9 @@ def test_a_non_stock_molecule_can_still_score_zero() -> None:
 
 def test_collisions_name_the_molecule_and_its_match() -> None:
     mols = [Chem.MolFromSmiles(COLLIDES), Chem.MolFromSmiles(DISTINCT)]
-    named = colliding_stock_neighbours(mols, STOCK)
+    named = colliding_stock_neighbours(
+        mols, parsed_smiles(STOCK), fingerprint=ecfp4_matrix
+    )
 
     # Only the chain collides, and it is matched against the C7 iodide at index 2.
     assert named == [(0, 2, pytest.approx(1.0))]

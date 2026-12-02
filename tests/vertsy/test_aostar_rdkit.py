@@ -29,6 +29,7 @@ from vertsy.store.numpy_store import NumpyExpansionStore
 from vertsy.tropical import tropical_valuation
 from vesma.keyer import rdkit_mol_canonical_smiles, rdkit_token_from_smiles
 from vesma.matcher import all_vs_all, keyed_match
+from vesma.rdkit_fingerprints import ecfp4_matrix, parsed_smiles
 from vesma.rdkit_matcher import (
     RdkitReactionMatcher,
     rdkit_reactions_from_smarts,
@@ -146,7 +147,9 @@ def test_admissible_similarity_keeps_the_optimum() -> None:
     """weight <= 1 never overestimates a reaction, so the cheapest route survives guiding."""
     carbon = rdkit_token_from_smiles("C")
     stock = frozenset({carbon})
-    similarity = stock_similarity(["C"], weight=1.0)
+    similarity = stock_similarity(
+        parsed_smiles(["C"]), fingerprint=ecfp4_matrix, weight=1.0
+    )
 
     guided = heuristic_routes("CCCC", stock, max_depth=4, heuristic=similarity)
     exhaustive = exhaustive_routes("CCCC", stock, max_depth=4)

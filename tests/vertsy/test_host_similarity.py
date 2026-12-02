@@ -5,9 +5,9 @@ them: the estimate vanishes at the stock, so a solved graph is never charged for
 is bounded by the cheapest step, so AO* cannot be talked out of an optimal route. Neither is
 visible from a single call, so they are tested as properties over a small molecule set.
 
-The other thing pinned here is that :class:`vertsy.host_similarity.NearestStock` agrees
-with :func:`vertsy.similarity.stock_similarity` — it exists only to trade that function's float
-matrix for packed bits, so answering differently would make it a different heuristic rather than a
+The other thing pinned here is that :class:`vertsy.similarity.NearestStock` over packed bits agrees
+with :func:`vertsy.similarity.stock_similarity` — packed bits exist only to trade the float matrix
+for 32x less memory, so answering differently would make it a different heuristic rather than a
 cheaper one.
 """
 
@@ -19,19 +19,26 @@ import numpy as np
 import pytest
 from rdkit import Chem
 
-from vertsy.host_similarity import (
-    NearestStock,
-    ecfp4_stock,
-    pack_bit_vectors,
-    packed_ecfp4_words,
-    packed_stock,
-)
 from vertsy.search import object_mol_array
-from vertsy.similarity import stock_similarity
+from vertsy.similarity import (
+    HostNearestScan,
+    NearestStock,
+    batch_fingerprint,
+    packed_nearest_stock,
+    packed_stock,
+    stock_similarity,
+)
 from vesma import cmol_from_smiles, gmol_from_cmol
 from vesma.circularfp import CircularFingerprintConfig, circular_fingerprint_words
 from vesma.metal_matcher import _pack_atom_masks, _pack_bond_matrix
 from vesma.packed_circularfp import PACKED_ATOM_WORD_COUNT, PACKED_BUCKET
+from vesma.rdkit_fingerprints import (
+    ECFP4_BITS,
+    ecfp4_matrix,
+    pack_bit_vectors,
+    packed_ecfp4_words,
+    parsed_smiles,
+)
 
 STOCK = (
     "c1ccccc1",
@@ -90,7 +97,12 @@ def packed_heuristic(weight: float = 1.0) -> NearestStock:
 
 def ecfp4_heuristic(weight: float = 1.0) -> NearestStock:
     mols = [Chem.MolFromSmiles(smi) for smi in STOCK]
-    return ecfp4_stock(packed_ecfp4_words(mols), weight=weight)
+    return packed_nearest_stock(
+        packed_ecfp4_words(mols),
+        weight=weight,
+        fingerprint=batch_fingerprint(packed_ecfp4_words),
+        n_bits=ECFP4_BITS,
+    )
 
 
 # --------------------------------------------------------------------------- heuristic contract
@@ -151,8 +163,10 @@ def test_scores_come_back_as_float32_one_per_molecule(dtype: type) -> None:
 
 
 def test_the_packed_ecfp4_heuristic_agrees_with_the_float_matrix_one() -> None:
-    """The reason this class exists is memory, so it must not also change the answer."""
-    reference = stock_similarity(STOCK, weight=1.0)
+    """The reason packed bits exist is memory, so they must not also change the answer."""
+    reference = stock_similarity(
+        parsed_smiles(STOCK), fingerprint=ecfp4_matrix, weight=1.0
+    )
     assert ecfp4_heuristic()(rdkit_batch(QUERIES)) == pytest.approx(
         reference(rdkit_batch(QUERIES)), abs=1e-5
     )
@@ -195,11 +209,7 @@ class RecordingScan:
 def test_the_scan_receives_the_fingerprinted_frontier_and_the_whole_stock(
     representation: str,
 ) -> None:
-    """The seam's contract: the heuristic fingerprints, the scan does every popcount.
-
-    Pinned because a device scan is only substitutable if the split is exactly here — a heuristic
-    that scanned some rows itself would make the backends disagree by however many it kept.
-    """
+    """The seam's contract: the heuristic fingerprints, the scan does every popcount."""
     scan = RecordingScan()
     if representation == "packed":
         stock = vesma_stock_words(STOCK)
@@ -208,15 +218,19 @@ def test_the_scan_receives_the_fingerprinted_frontier_and_the_whole_stock(
         )
     else:
         stock = packed_ecfp4_words([Chem.MolFromSmiles(smi) for smi in STOCK])
-        scores = ecfp4_stock(stock, weight=2.0, scan=scan)(rdkit_batch(QUERIES))
+        scores = packed_nearest_stock(
+            stock,
+            weight=2.0,
+            fingerprint=batch_fingerprint(packed_ecfp4_words),
+            n_bits=ECFP4_BITS,
+            scan=scan,
+        )(rdkit_batch(QUERIES))
     assert scan.calls == [((len(QUERIES), 32), (len(STOCK), 32), 2.0)]
     assert scores == pytest.approx(np.zeros(len(QUERIES)))
 
 
 def test_the_default_scan_is_the_numpy_one() -> None:
     """So a caller who asks for nothing gets the portable path rather than an accident."""
-    from vertsy.host_similarity import HostNearestScan
-
     assert isinstance(
         packed_stock(vesma_stock_words(STOCK), weight=1.0, config=CONFIG).scan,
         HostNearestScan,
@@ -249,7 +263,12 @@ def test_a_negative_weight_is_refused() -> None:
     with pytest.raises(ValueError, match="non-negative"):
         packed_stock(vesma_stock_words(STOCK), weight=-1.0, config=CONFIG)
     with pytest.raises(ValueError, match="non-negative"):
-        ecfp4_stock(np.zeros((4, 32), dtype=np.uint64), weight=-1.0)
+        packed_nearest_stock(
+            np.zeros((4, 32), dtype=np.uint64),
+            weight=-1.0,
+            fingerprint=batch_fingerprint(packed_ecfp4_words),
+            n_bits=ECFP4_BITS,
+        )
 
 
 def test_a_float_stock_matrix_is_refused() -> None:
@@ -257,4 +276,9 @@ def test_a_float_stock_matrix_is_refused() -> None:
     with pytest.raises(ValueError, match="dtype uint64"):
         packed_stock(np.zeros((4, 32), dtype=np.float32), weight=1.0, config=CONFIG)
     with pytest.raises(ValueError, match="dtype uint64"):
-        ecfp4_stock(np.zeros((4, 32), dtype=np.float32), weight=1.0)
+        packed_nearest_stock(
+            np.zeros((4, 32), dtype=np.float32),
+            weight=1.0,
+            fingerprint=batch_fingerprint(packed_ecfp4_words),
+            n_bits=ECFP4_BITS,
+        )

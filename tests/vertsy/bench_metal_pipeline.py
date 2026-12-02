@@ -33,9 +33,9 @@ from tests.vertsy.bench_host_aostar import (
     skip_unless_metal,
 )
 from vertsy.expansions import Expansions
-from vertsy.host_similarity import NearestStock
 from vertsy.interner import DictInterner
 from vertsy.search import step
+from vertsy.similarity import NearestStock
 from vertsy.store.numpy_store import NumpyExpansionStore
 from vesma.configurations import ConfigurationError
 from vesma.metal_circularfp import compute_circular_fingerprints_metal

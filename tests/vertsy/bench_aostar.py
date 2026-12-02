@@ -43,6 +43,7 @@ from vertsy.similarity import stock_similarity
 from vertsy.store.numpy_store import NumpyExpansionStore
 from vesma.keyer import Keyer, rdkit_mol_canonical_smiles, rdkit_smiles_keyer
 from vesma.matcher import all_vs_all, keyed_match
+from vesma.rdkit_fingerprints import ecfp4_matrix, parsed_smiles
 from vesma.rdkit_matcher import (
     RdkitFilterCatalogReactionMatcher,
     rdkit_reactions_from_smarts,
@@ -118,7 +119,9 @@ def build_heuristic(kind: str):
         return zero_heuristic
     if kind == "stock":
         return stock_similarity(
-            load_stock_smiles(), weight=env_float("BENCH_AOSTAR_WEIGHT", 1.0)
+            parsed_smiles(load_stock_smiles()),
+            fingerprint=ecfp4_matrix,
+            weight=env_float("BENCH_AOSTAR_WEIGHT", 1.0),
         )
     raise ValueError(f"Unknown heuristic {kind!r}; expected 'zero' or 'stock'.")
 

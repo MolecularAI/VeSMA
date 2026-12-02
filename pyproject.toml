@@ -33,7 +33,7 @@ classifiers = [
 dependencies = [
     "immutables>=0.21",
     "joblib",
-    "numpy>=1.24",
+    "numpy>=2.0",
     "pandas>=2.0",
     "polars>=1.0",
     "pyparsing>=3.1",

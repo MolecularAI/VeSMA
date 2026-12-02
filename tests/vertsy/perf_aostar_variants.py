@@ -141,6 +141,15 @@ from vertsy.store.numpy_store import NumpyExpansionStore
 from vertsy.trace import Event, phase_seconds, traced
 from vertsy.tropical import tropical_valuation
 from vesma.keyer import rdkit_mol_canonical_smiles, rdkit_smiles_keyer
+from vesma.rdkit_fingerprints import (
+    atom_pair_count_matrix,
+    atom_pair_matrix,
+    ecfp4_count_matrix,
+    ecfp4_matrix,
+    maccs_matrix,
+    parsed_smiles,
+    rdkit_path_matrix,
+)
 from vesma.rdkit_matcher import (
     RdkitFilterCatalogReactionMatcher,
     rdkit_reactions_from_smarts,
@@ -235,11 +244,27 @@ def stock_keys(corpus: str) -> frozenset[str]:
     )
 
 
+FINGERPRINTS = {
+    "ecfp4": ecfp4_matrix,
+    "ecfp4-count": ecfp4_count_matrix,
+    "path": rdkit_path_matrix,
+    "atompair": atom_pair_matrix,
+    "atompair-count": atom_pair_count_matrix,
+    "maccs": maccs_matrix,
+}
+
+
 @lru_cache
 def heuristic_for(corpus: str, weight: float, fingerprint: str = "ecfp4"):
     """One stock matrix per (corpus, weight, fingerprint); ~110 MB each, so cached not rebuilt."""
+    if fingerprint not in FINGERPRINTS:
+        raise ValueError(
+            f"unknown fingerprint {fingerprint!r}; expected one of {sorted(FINGERPRINTS)}."
+        )
     return stock_similarity(
-        stock_smiles(corpus), weight=weight, fingerprint=fingerprint
+        parsed_smiles(stock_smiles(corpus)),
+        fingerprint=FINGERPRINTS[fingerprint],
+        weight=weight,
     )
 
 

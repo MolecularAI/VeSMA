@@ -21,20 +21,20 @@ import numpy as np
 import pytest
 from rdkit import Chem
 
-from vertsy.host_similarity import (
-    ecfp4_stock,
-    packed_ecfp4_words,
-    packed_stock,
-)
 from vertsy.metal_similarity import (
     MetalNearestScan,
-    metal_ecfp4_stock,
     metal_packed_stock,
     metal_scan,
     metal_similarity_available,
 )
 from vertsy.search import object_mol_array
+from vertsy.similarity import (
+    batch_fingerprint,
+    packed_nearest_stock,
+    packed_stock,
+)
 from vesma.circularfp import CircularFingerprintConfig
+from vesma.rdkit_fingerprints import ECFP4_BITS, packed_ecfp4_words
 
 from .test_host_similarity import (
     CONFIG,
@@ -79,9 +79,21 @@ def test_the_ecfp4_heuristic_scores_identically_on_the_gpu() -> None:
     skip_if_no_metal_device()
     stock = rdkit_stock_words(STOCK)
     frontier = rdkit_batch(QUERIES)
+    ecfp4_fp = batch_fingerprint(packed_ecfp4_words)
     assert np.array_equal(
-        metal_ecfp4_stock(stock, weight=2.0)(frontier),
-        ecfp4_stock(stock, weight=2.0)(frontier),
+        packed_nearest_stock(
+            stock,
+            weight=2.0,
+            fingerprint=ecfp4_fp,
+            n_bits=ECFP4_BITS,
+            scan=metal_scan(stock),
+        )(frontier),
+        packed_nearest_stock(
+            stock,
+            weight=2.0,
+            fingerprint=ecfp4_fp,
+            n_bits=ECFP4_BITS,
+        )(frontier),
     )
 
 
@@ -117,11 +129,7 @@ def test_a_narrower_fingerprint_agrees_too() -> None:
 
 
 def test_two_heuristics_over_different_stocks_do_not_share_a_catalogue() -> None:
-    """The failure the token exists to prevent, exercised the way a comparison run would hit it.
-
-    Interleaved rather than sequential, because a cache that simply held the last catalogue would
-    pass a sequential test and answer the previous stock's distances here.
-    """
+    """The failure the token exists to prevent, exercised the way a comparison run would hit it."""
     skip_if_no_metal_device()
     first_stock = vesma_stock_words(STOCK)
     second_stock = vesma_stock_words(QUERIES)

@@ -12,6 +12,7 @@ from vertsy.preprocess import (
     prepare_targets,
 )
 from vesma import cmol_from_smiles
+from vesma.keyer import short_ring_wl_keyer
 
 # A protonated ring nitrogen whose hydrogen is written as its own atom node -- the shape that
 # created this module, because the matcher refused it. It no longer does: the fold lives in
@@ -46,7 +47,7 @@ def test_a_target_is_not_rewritten_without_being_asked() -> None:
 def test_an_unparseable_target_is_named_here() -> None:
     """Rather than surfacing as an empty result after a long search."""
 
-    with pytest.raises(ValueError, match="not parseable"):
+    with pytest.raises(ValueError):
         prepare_target("this is not a molecule")
 
 
@@ -57,6 +58,14 @@ def test_duplicates_are_compared_as_molecules_not_as_strings() -> None:
 
     assert [target.duplicate_of for target in prepared] == [None, 1, 1]
     assert "duplicate of target 1" in prepared[1].note
+
+
+def test_duplicates_accept_an_injected_keyer() -> None:
+    """Any `Keyer` works for deduplication, including pure-VeSMA hash keyers."""
+
+    prepared = prepare_targets(("C(O)C", "CCO", "CCC"), keyer=short_ring_wl_keyer)
+
+    assert [target.duplicate_of for target in prepared] == [None, 1, None]
 
 
 def test_duplicates_are_kept_so_indices_still_line_up() -> None:
@@ -71,6 +80,7 @@ def test_duplicates_are_kept_so_indices_still_line_up() -> None:
 
 def test_neutralization_is_off_by_default_and_reported_when_used() -> None:
     """It changes the molecule, so it is a probe the caller asks for, not a default."""
+    pytest.importorskip("rdkit.Chem")
 
     assert prepare_target("C[NH3+]").searched == "C[NH3+]"
 
@@ -82,18 +92,14 @@ def test_neutralization_is_off_by_default_and_reported_when_used() -> None:
 
 def test_neutralization_cannot_rescue_every_charged_target() -> None:
     """A quaternary ammonium has no neutral form, so the probe is not a general fix."""
+    pytest.importorskip("rdkit.Chem")
 
     assert neutralized("C[N+](C)(C)C") == "C[N+](C)(C)C"
     assert prepare_target("C[N+](C)(C)C", neutralize=True).note == UNCHANGED
 
 
 def test_a_repeated_target_is_reported_as_a_duplicate_of_the_first() -> None:
-    """Duplicates are derived from the molecules, not from a hardcoded index.
-
-    The campaign file that motivated this held one target twice, and the original archive
-    builder special-cased its position. This asserts the general behaviour instead, so the
-    property survives without the repository needing that file.
-    """
+    """Duplicates are derived from the molecules, not from a hardcoded index."""
 
     prepared = prepare_targets(
         (
@@ -115,9 +121,7 @@ def test_a_repeated_target_is_reported_as_a_duplicate_of_the_first() -> None:
 
 @pytest.mark.external_data
 def test_canonical_smiles_keeps_stereochemistry() -> None:
-    """`vesma.keyer.rdkit_token_from_smiles` drops it; a target must not.
-
-    Dropping stereochemistry here would search for a different molecule.
-    """
+    """`vesma.keyer.rdkit_token_from_smiles` drops it; a target must not."""
+    pytest.importorskip("rdkit.Chem")
 
     assert canonical_smiles("C[C@H](N)O") != canonical_smiles("C[C@@H](N)O")

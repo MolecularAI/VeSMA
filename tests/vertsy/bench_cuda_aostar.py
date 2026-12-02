@@ -41,11 +41,11 @@ from vertsy.cuda_similarity import (
     cuda_stock_similarity_from_fingerprints,
 )
 from vertsy.expansions import Expansions
-from vertsy.host_similarity import NearestStock
 from vertsy.interner import DictInterner
 from vertsy.interop import aizynth_depth
 from vertsy.routes import reaction_count
 from vertsy.search import expansion
+from vertsy.similarity import NearestStock
 from vertsy.store.numpy_store import NumpyExpansionStore
 from vertsy.template_lint import lint
 from vesma import cmol_from_smiles, gmol_from_cmol, reaction_patterns_from_smarts

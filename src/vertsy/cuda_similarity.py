@@ -15,7 +15,7 @@ from vesma.cuda_circularfp import (
 )
 from vesma.cuda_matcher import CudaMoleculeHostBatch, cuda_stack_mols, import_cupy
 
-from .host_similarity import Fingerprint, NearestStock
+from .similarity import Fingerprint, NearestStock
 
 __all__ = [
     "cuda_circular",
@@ -48,7 +48,7 @@ def cuda_circular(
 def cuda_scan(queries: Any, stock: Any, *, weight: float) -> np.ndarray:
     """The device popcount scan, returning the one array that does cross back to the host.
 
-    A :class:`vertsy.host_similarity.NearestScan`: exactly the numpy scan's numbers, computed
+    A :class:`vertsy.similarity.NearestScan`: exactly the numpy scan's numbers, computed
     elsewhere. One float per molecule is all the search reads, so that is all that is copied.
     """
     return nearest_stock_distance_cuda(queries, stock, weight=weight).get()

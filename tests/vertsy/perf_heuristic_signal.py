@@ -453,13 +453,25 @@ from rdkit.Chem import rdMolDescriptors
 
 from tests.datadirs import external_data_root
 from vertsy.interop import aizynth_depth
-from vertsy.similarity import (
+from vesma.rdkit_fingerprints import (
     ECFP4_BITS,
     ECFP4_RADIUS,
-    FINGERPRINTS,
+    atom_pair_count_matrix,
+    atom_pair_matrix,
+    ecfp4_count_matrix,
     ecfp4_matrix,
-    fingerprint_matrix,
+    maccs_matrix,
+    rdkit_path_matrix,
 )
+
+FINGERPRINTS = {
+    "ecfp4": ecfp4_matrix,
+    "ecfp4-count": ecfp4_count_matrix,
+    "path": rdkit_path_matrix,
+    "atompair": atom_pair_matrix,
+    "atompair-count": atom_pair_count_matrix,
+    "maccs": maccs_matrix,
+}
 
 pytestmark = [pytest.mark.perf, pytest.mark.external_data]
 
@@ -711,8 +723,9 @@ def candidates(mols: list[Any], stock: list[Any]) -> dict[str, np.ndarray]:
 
 def nearest_stock_distance(mols: list[Any], stock: list[Any], kind: str) -> np.ndarray:
     """``1 - max Tanimoto`` to the stock under one fingerprint: the heuristic, per view."""
-    query = fingerprint_matrix(mols, kind)
-    reference = fingerprint_matrix(stock, kind)
+    build = FINGERPRINTS[kind]
+    query = build(mols)
+    reference = build(stock)
     shared = query @ reference.T
     # Squared norms, not sums: identical on 0/1 input and the only correct form on counts,
     # where `sum(a) < a.a` understates the union and lets Tanimoto exceed one. The same

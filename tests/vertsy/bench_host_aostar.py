@@ -10,7 +10,7 @@ differ and both are the point:
   different graphs and the timings are a throughput comparison, not a like-for-like one. That is
   stated rather than fixed: converting between the two per batch would time the converter.
 - **Metal fingerprints generated precursors on its GPU; RDKit fingerprints on the host.**
-  Both arms score distance to stock with :mod:`vertsy.host_similarity` over packed bits, exact
+  Both arms score distance to stock with :mod:`vertsy.similarity` over packed bits, exact
   against the whole catalogue either way. Which scan is the difference between a catalogue-scale
   stock being affordable and not: ``metal`` is ~94x the numpy path, so a full Enamine stock costs
   minutes per target where ``host`` costs hours. Below ~100k rows it does not matter; see
@@ -110,13 +110,6 @@ from vertsy.filters import (
     vetoes_in_scope,
 )
 from vertsy.heuristics import zero_heuristic
-from vertsy.host_similarity import (
-    HostNearestScan,
-    NearestScan,
-    cmol_stock,
-    ecfp4_stock,
-    packed_stock,
-)
 from vertsy.interner import DictInterner
 from vertsy.metrics import (
     GraphState,
@@ -172,6 +165,14 @@ from vertsy.selectivity import (
     site_probe,
     template_arities,
     unmeasured,
+)
+from vertsy.similarity import (
+    HostNearestScan,
+    NearestScan,
+    batch_fingerprint,
+    cmol_stock,
+    packed_nearest_stock,
+    packed_stock,
 )
 from vertsy.store.numpy_store import NumpyExpansionStore
 from vertsy.template_lint import duplicates, lint
@@ -2380,8 +2381,8 @@ def stock_row(
     """
     from rdkit import Chem
 
-    from vertsy.host_similarity import packed_ecfp4_words
     from vesma.keyer import rdkit_mol_canonical_smiles
+    from vesma.rdkit_fingerprints import packed_ecfp4_words
 
     try:
         molecule = cmol_from_smiles(smiles)[0]
@@ -3552,6 +3553,7 @@ def rdkit_arm(
 
     from vesma.keyer import rdkit_mol_canonical_smiles, rdkit_smiles_keyer
     from vesma.matcher import all_vs_all, keyed_match
+    from vesma.rdkit_fingerprints import packed_ecfp4_words
     from vesma.rdkit_matcher import (
         RdkitFilterCatalogReactionMatcher,
         rdkit_reactions_from_smarts,
@@ -3574,9 +3576,12 @@ def rdkit_arm(
     keys = frozenset(stock.rdkit_keys)
     heuristic = heuristic_of(
         heuristic_kind,
-        lambda: ecfp4_stock(
+        lambda: packed_nearest_stock(
             stock.rdkit_fingerprints,
             weight=weight,
+            fingerprint=batch_fingerprint(
+                partial(packed_ecfp4_words, n_bits=ECFP4_BITS)
+            ),
             n_bits=ECFP4_BITS,
             scan=scan_of(scan_kind, stock.rdkit_fingerprints),
         ),
