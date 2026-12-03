@@ -9,7 +9,7 @@
 - **License:** Apache-2.0
 - **Restrictions for non-academic use:** none
 
-The release source includes the benchmark harness, retained raw benchmark JSON, paper source, Supplimentary Information (SI), and reproduction commands. Large upstream PaRoutes inputs are obtained or regenerated through documented dataset targets and retain source checksums in benchmark metadata.
+The release source includes the benchmark harness, retained raw benchmark JSON, paper source, Supplementary Information (SI), and reproduction commands. Large upstream PaRoutes inputs are obtained or regenerated through documented dataset targets and retain source checksums in benchmark metadata.
 
 ## Competing interests
 

@@ -515,7 +515,7 @@ CUDA and Metal are shown together only after checking their full disagreement-in
 
 ## Scaling with workload size
 
-Each cell reports the mean of timed invocation rounds after one warmup round for the stated number of `n1-d2` products (dpeth-2 routes of n1 PaRoutes set). The `streamed-unkeyed-host-v1` workload includes matching, graph editing, precursor separation, hydrogen reconstruction, aromaticity and ring perception, and usable host output. Batches are released after consumption. Input parsing, compilation, molecular keys, and deduplication are excluded. RDKit uses native reaction application and product sanitization without canonical SMILES generation. The serial and parallel RDKit rows use the same chemistry and output contract. The RTX 4090 and RTX 5090 systems use different host CPUs; their timings compare complete systems rather than isolated GPU generations.
+Each cell reports the mean of timed invocation rounds after one warmup round for the stated number of `n1-d2` products (depth-2 routes of n1 PaRoutes set). The `streamed-unkeyed-host-v1` workload includes matching, graph editing, precursor separation, hydrogen reconstruction, aromaticity and ring perception, and usable host output. Batches are released after consumption. Input parsing, compilation, molecular keys, and deduplication are excluded. RDKit uses native reaction application and product sanitization without canonical SMILES generation. The serial and parallel RDKit rows use the same chemistry and output contract. The RTX 4090 and RTX 5090 systems use different host CPUs; their timings compare complete systems rather than isolated GPU generations.
 
 ```{=typst}
 #show <tbl-supp-expansion-scaling>: it => {
