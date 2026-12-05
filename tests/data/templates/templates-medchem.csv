@@ -96,7 +96,7 @@ MC 47c,[CX4:1]-[C]#[N]>>([CX4:1]-[I]).([C-]#N),Alkyl nitrile by cyanide displace
 MC 48,[C:1](-[NH2;D1])=[NH]>>([C:1]#[N]).(N),Amidine from a nitrile
 MC 49,[C:1](-[NH2;D1])=[N]-[OH]>>([C:1]#[N]).(NO),Amidoxime from a nitrile and hydroxylamine
 MC 50,[C:1]=[N]-[OH]>>[C:1]=[O],Oxime from a ketone or aldehyde
-MC 51,[C:1](-[#7:2])=[S]>>[C:1](-[#7:2])=[O],Thioamide from an amide with Lawesson reagent
+MC 51,[C:1](-[#7:2])=[S]>>([C:1](-[#7:2])=[O]).(COc1ccc(cc1)P1(=S)SP(=S)(c2ccc(OC)cc2)S1),Thioamide from an amide with Lawesson reagent
 MC 52,[C:1](=[O:2])-[NH:3]-[NH2;D1]>>[C:1](=[O:2])-[O][CH3].[NH2:3]-[NH2;D1],Acyl hydrazide from an ester and hydrazine
 MC 53,[C:1](=[O:2])-[NH:3]-[OH]>>[C:1](=[O:2])-[OH].[NH2:3]-[OH],Hydroxamic acid from an acid and hydroxylamine
 MC 54,[CX4:1]-[F]>>[CX4:1]-[OH],Alkyl fluoride by deoxyfluorination of an alcohol
@@ -256,3 +256,6 @@ MC 109c,[c:1]1(-[Br]):[c:2]:[c:3]:[n:4]:[n:5]:[c:6]:1>>([c:1]1(-[OH]):[c:2]:[c:3
 MC 109d,[c:1]1(-[Br]):[c:2]:[c:3]:[n;H0:4]:[n:5]:[c:6]:1>>([c:1]1(=[O]):[c:2]:[c:3]:[nH:4]:[n:5]:[c:6]:1).(O=P(Br)(Br)Br),"Bromoazine from the gamma ring-oxo 1,2-diazine (POBr3)"
 MC 109e,[c:1]1(-[Br]):[c:2]:[c:3]:[n:4]:[c:5]:[c:6]:1>>([c:1]1(-[OH]):[c:2]:[c:3]:[n:4]:[c:5]:[c:6]:1).(O=P(Br)(Br)Br),Bromoazine from the gamma hydroxy azine (POBr3)
 MC 109f,[c:1]1(-[Br]):[c:2]:[c:3]:[n;H0:4]:[c:5]:[c:6]:1>>([c:1]1(=[O]):[c:2]:[c:3]:[nH:4]:[c:5]:[c:6]:1).(O=P(Br)(Br)Br),Bromoazine from the gamma ring-oxo azine (POBr3)
+MC 110,[#6:3]-[C:2](-[S;D2:4]-[CH3])=[N;H0;D2:1]-[#6:5]>>([#6:3]-[C:2](=[S:4])-[NH1:1]-[#6:5]).(CI),Methyl imidothioate by S-methylation of a secondary thioamide (MeI)
+MC 111a,[c:4]1(-[NH2;D1:6]):[c:5](-[#6:7]):[n;H0;D2:1]:[c:2](-[#6:8]):[n;H0;D3:3](-[#6:9]):1>>([#6:8]-[C:2](-[S][CH3])=[N;H0;D2:3]-[#6:9]).([NH2;D1:1]-[CH1:5](-[#6:7])-[C:4]#[N:6]),5-aminoimidazole from a methyl imidothioate and a substituted alpha-aminonitrile
+MC 111b,[c:4]1(-[NH2;D1:6]):[cH1:5]:[n;H0;D2:1]:[c:2](-[#6:8]):[n;H0;D3:3](-[#6:9]):1>>([#6:8]-[C:2](-[S][CH3])=[N;H0;D2:3]-[#6:9]).([NH2;D1:1]-[CH2:5]-[C:4]#[N:6]),5-aminoimidazole from a methyl imidothioate and aminoacetonitrile

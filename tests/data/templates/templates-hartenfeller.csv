@@ -41,7 +41,7 @@ Hartenfeller 18b,[O:6]1-[c:5]:[c:1]-[C:2](=[O:3])-[C:4]-[C:7]12-[CH2:8]-[CH2:9]-
 Hartenfeller 19,[c:1]1(-[C:4]):[c:2]:[c:3](-[C:5]):[n:7]:[n:6]1>>[C:4]-[C:1](=O)-[C:2]-[C:3](=O)-[C:5].[NH2:6]-[NH2:7],Pyrazole
 Hartenfeller 20,"[c:1]1:[c:2]-,:[#6:3]=,:[#7:4]-,:[#7:5]-,:[#6:6]1=[O:8]>>[c:1](-[C:6](=[O:8])[OH]):[c:2]-[C:3]=O.[N:4]-[N:5]",Phthalazinone
 Hartenfeller 21,[c:1]1(-[C:5]):[c:2]:[c:3]:[c:4](-[C:6]):[n:7]1>>[C:5]-[C:1](=O)-[C:2]-[C:3]-[C:4](=O)-[C:6].[N:7],Paal-Knorr pyrrole
-Hartenfeller 22,[c:1]1:[nH]:[c:3]:[n]:[c:2]1>>[C:1](=O)-[C:2]=O.[CH:3]=O.N.N,Triaryl-imidazole (Debus-Radziszewski)
+Hartenfeller 22,[#6:4]-[c:1]1:[nH]:[c:3](-[#6:6]):[n]:[c:2](-[#6:5])1>>[#6:4]-[C:1](=O)-[C:2](-[#6:5])=O.[#6:6]-[CH1:3]=O.N.N,Triaryl-imidazole (Debus-Radziszewski)
 Hartenfeller 23,[n:1]1:[c:2]:[c:3]:[c:4]2:[c:5]:1:[c:6]:[c:7]:[c:8]:[c:9]:2>>[N:1](-[N])-[c:5]1:[c:6]:[c:7]:[c:8]:[c:9]:[c:4]:1.[C:2](=O)-[C:3],Fischer indole
 Hartenfeller 24a,[n:1]1:[c:6](-[C:9]):[cH:5]:[cH:4]:[c:3]2:[c:2]1:[c:10]:[c:11]:[c:12]:[c:13]2>>[NH2:1]-[c:2]1:[c:10]:[c:11]:[c:12]:[c:13]:[c:3]1-[CH:4]=O.[C:6](-[C:9])(=O)-[CH3:5],"Friedlaender (C4=H, C5=H)"
 Hartenfeller 24b,[n:1]1:[c:6](-[C:9]):[cH:5]:[c:4](-[C:7]):[c:3]2:[c:2]1:[c:10]:[c:11]:[c:12]:[c:13]2>>[NH2:1]-[c:2]1:[c:10]:[c:11]:[c:12]:[c:13]:[c:3]1-[C:4](-[C:7])=O.[C:6](-[C:9])(=O)-[CH3:5],"Friedlaender (C4=C, C5=H)"
@@ -140,7 +140,10 @@ Hartenfeller 51i,[c:1]-!@[NH1;D2:2]-[c:3]>>[c:1]-[I].[N:2]-[c:3],"Buchwald-Hartw
 Hartenfeller 51j,[c:1]-!@[NH0;D3:2](-[c:3])-[CX4:4]>>[c:1]-[Cl].[N:2](-[c:3])-[CX4:4],"Buchwald-Hartwig (diarylamine N-alkyl, Cl)"
 Hartenfeller 51k,[c:1]-!@[NH0;D3:2](-[c:3])-[CX4:4]>>[c:1]-[Br].[N:2](-[c:3])-[CX4:4],"Buchwald-Hartwig (diarylamine N-alkyl, Br)"
 Hartenfeller 51l,[c:1]-!@[NH0;D3:2](-[c:3])-[CX4:4]>>[c:1]-[I].[N:2](-[c:3])-[CX4:4],"Buchwald-Hartwig (diarylamine N-alkyl, I)"
-Hartenfeller 52,[c:4]1:[c:5]:[n:3]:[c:2]:[n:1]1>>[C:4](=O)-[C:5]-[Br].[N:3]-[C:2]=[N:1],Imidazole
+Hartenfeller 52a,[#6:6]-[c:4]1:[cH1:5]:[n:3]:[c:2]:[n:1]1>>[#6:6]-[C:4](=O)-[CH2:5]-[Br].[N:3]-[C:2]=[N:1],"Imidazole (ketone, C5-H)"
+Hartenfeller 52b,[#6:6]-[c:4]1:[c:5](-[#6:7]):[n:3]:[c:2]:[n:1]1>>[#6:6]-[C:4](=O)-[CH1:5](-[#6:7])-[Br].[N:3]-[C:2]=[N:1],"Imidazole (ketone, C5-C)"
+Hartenfeller 52c,[cH1:4]1:[cH1:5]:[n:3]:[c:2]:[n:1]1>>[CH1:4](=O)-[CH2:5]-[Br].[N:3]-[C:2]=[N:1],"Imidazole (aldehyde, C5-H)"
+Hartenfeller 52d,[cH1:4]1:[c:5](-[#6:7]):[n:3]:[c:2]:[n:1]1>>[CH1:4](=O)-[CH1:5](-[#6:7])-[Br].[N:3]-[C:2]=[N:1],"Imidazole (aldehyde, C5-C)"
 Hartenfeller 53a,[c:2]-!@[c:1]1:[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>[c:2]-[Cl].[c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1,"Decarboxylative coupling (ortho-ketone, Cl)"
 Hartenfeller 53b,[c:2]-!@[c:1]1:[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>[c:2]-[Br].[c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1,"Decarboxylative coupling (ortho-ketone, Br)"
 Hartenfeller 53c,[c:2]-!@[c:1]1:[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>[c:2]-[I].[c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1,"Decarboxylative coupling (ortho-ketone, I)"

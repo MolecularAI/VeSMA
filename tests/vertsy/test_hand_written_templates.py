@@ -559,6 +559,7 @@ ADDING_PROTECTING_GROUPS = frozenset(
         "PG 16r",
         "PG 17r",
         "PG 18r",
+        "PG 19r",
     }
 )
 
@@ -1862,3 +1863,100 @@ def test_the_duplicate_esterification_row_is_gone() -> None:
     with pytest.raises(AssertionError):
         rule("iSCB 70")
     assert rule("MC 75"), "and the surviving twin is the one that does the chemistry"
+
+
+def test_ganaplacide_templates_and_imidazole_overgeneralisation_fixes() -> None:
+    """N-benzyl deprotection, thioimidate activation, 5-aminoimidazole cyclisation, and H52/H22 bounds."""
+    from rdkit import Chem
+
+    from vesma.cmol import cmol_union
+
+    # Hartenfeller 52a-d and 22 must refuse 5-amino/5-(arylamino)imidazoles (no alpha-haloamides or
+    # alpha-ketoamides), while Hartenfeller 52a still accepts a genuine 4-arylimidazole.
+    ganaplacide = "CC1(C)c2nc(-c3ccc(F)cc3)c(Nc3ccc(F)cc3)n2CCN1C(=O)CN"
+    for code in (
+        "Hartenfeller 52a",
+        "Hartenfeller 52b",
+        "Hartenfeller 52c",
+        "Hartenfeller 52d",
+        "Hartenfeller 22",
+    ):
+        assert not precursors(code, ganaplacide), f"{code} must refuse aminoimidazole"
+
+    core7 = "CC1(C)NCCn2cc(-c3ccc(F)cc3)nc21"
+    h52a = {
+        without_maps(part)
+        for one in precursors("Hartenfeller 52a", core7)
+        for part in one.split(" + ")
+    }
+    assert Chem.CanonSmiles("O=C(CBr)c1ccc(F)cc1") in h52a, h52a
+
+    # PG 19r adds N-benzyl in retro (forward hydrogenolysis).
+    core_17 = "CC1(C)NCCn2c1nc(-c1ccc(F)cc1)c2Nc1ccc(F)cc1"
+    core_16 = "CC1(C)c2nc(-c3ccc(F)cc3)c(Nc3ccc(F)cc3)n2CCN1Cc1ccccc1"
+    pg19r = {
+        without_maps(part)
+        for one in precursors("PG 19r", core_17)
+        for part in one.split(" + ")
+    }
+    assert Chem.CanonSmiles(core_16) in pg19r, pg19r
+
+    # MC 110 disconnects a methyl imidothioate to its secondary thioamide + MeI.
+    thioimidate_13 = "CSC1=NCCN(Cc2ccccc2)C1(C)C"
+    thioamide_12s = "CC1(C)C(=S)NCCN1Cc1ccccc1"
+    mc110 = {
+        without_maps(part)
+        for one in precursors("MC 110", thioimidate_13)
+        for part in one.split(" + ")
+    }
+    assert Chem.CanonSmiles(thioamide_12s) in mc110 and "CI" in mc110, mc110
+
+    # MC 111a disconnects a 3-aminoimidazo[1,2-a]pyrazine to its thioimidate + alpha-aminonitrile.
+    core_15 = "CC1(C)c2nc(-c3ccc(F)cc3)c(N)n2CCN1Cc1ccccc1"
+    aminonitrile_14 = "N#CC(N)c1ccc(F)cc1"
+    mc111a = {
+        without_maps(part)
+        for one in precursors("MC 111a", core_15)
+        for part in one.split(" + ")
+    }
+    assert (
+        Chem.CanonSmiles(thioimidate_13) in mc111a
+        and Chem.CanonSmiles(aminonitrile_14) in mc111a
+    ), mc111a
+
+    # FWD MC 51 sees 1 site on Bn-protected piperazinone 12 and 2 sites on Boc-protected 12a.
+    from tests.vertsy.test_forward_templates import forward_rows
+
+    fwd_mc51 = next(
+        row["forward_template"]
+        for row in forward_rows()
+        if row["forward_code"] == "FWD MC 51"
+    )
+    lawesson = "COc1ccc(cc1)P1(=S)SP(=S)(c2ccc(OC)cc2)S1"
+    pat = parse_reaction_smarts(fwd_mc51)
+    bn_outs = {
+        frozenset(without_maps(smiles_from_cmol(p)) for p in out.precursors)
+        for out in generate_precursors(
+            cmol_union(
+                [
+                    cmol_from_smiles("CC1(C)C(=O)NCCN1Cc1ccccc1")[0],
+                    cmol_from_smiles(lawesson)[0],
+                ]
+            ),
+            pat,
+        )
+    }
+    boc_outs = {
+        frozenset(without_maps(smiles_from_cmol(p)) for p in out.precursors)
+        for out in generate_precursors(
+            cmol_union(
+                [
+                    cmol_from_smiles("CC(C)(C)OC(=O)N1CCNC(=O)C1(C)C")[0],
+                    cmol_from_smiles(lawesson)[0],
+                ]
+            ),
+            pat,
+        )
+    }
+    assert len(bn_outs) == 1
+    assert len(boc_outs) == 2

@@ -32,3 +32,4 @@ PG 16r,[O;H1:1]>>[O:1]-[Si]([CH3])([CH3])[CH3],TMS added to oxygen
 PG 17,[N:1]-[C](=[O])-[C]([F])([F])[F]>>([N:1]).(O=C(OC(=O)C(F)(F)F)C(F)(F)F),Trifluoroacetamide on nitrogen
 PG 17r,"[N;H1,H2:1]>>([N:1]-[C](=[O])-[C]([F])([F])[F]).(O)",Trifluoroacetamide added to nitrogen
 PG 18r,[O;H1:1]>>[O:1]-[C](-c1ccc([O][CH3])cc1)(-c1ccc([O][CH3])cc1)-c1ccccc1,Dimethoxytrityl ether added to oxygen
+PG 19r,"[N;H1,H2:1]>>[N:1]-[CH2]-c1ccccc1",Benzyl group added to nitrogen

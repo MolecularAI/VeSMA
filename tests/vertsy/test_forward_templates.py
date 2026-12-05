@@ -290,7 +290,7 @@ def test_the_bench_resolves_the_table_against_a_rule_set_it_compiled() -> None:
     # had been pointing at an amide rule for.
     # 100 before the sixteen rows that closed the recorded-route gaps -- six amine N-alkylations,
     # the dehydration, three POBr3 azine halogenations and six gamma rows for the 1,2-diazines.
-    assert forward.paired_rules == 116
+    assert forward.paired_rules == 121
     # Two forward rows apiece for the halide FGIs -- `FWD FGI 1` and `FWD FGI 4` are one
     # chemistry written against two retro spellings -- and one apiece for everything since. The
     # old blanket "exactly two" was an accident of the table holding only the first kind.
@@ -319,7 +319,7 @@ def test_the_bench_resolves_the_table_against_a_rule_set_it_compiled() -> None:
     # measured gap where `MC 75` and `iSCB 70` each appeared as the other's competitor.
     # 89 in the one-row tier before the sixteen rows that closed the recorded-route gaps; every
     # one of them landed there, which is what a row written as its partner's own inverse looks like.
-    assert counts == [1] * 105 + [2] * 10 + [3] * 1, counts
+    assert counts == [1] * 110 + [2] * 10 + [3] * 1, counts
     assert forward.paired_rules < len(sources)  # and most of the set is unprobed
 
 
@@ -398,12 +398,13 @@ def test_the_cpu_arm_runs_every_forward_row_and_the_rdkit_arm_runs_the_unimolecu
     # measurement asked for: `MC 97c` halogenates with `II` rather than an N-halosuccinimide, so
     # `FWD DEG 3` could not see it and the channel read a clean 0 on a substrate carrying a free
     # aniline.
-    assert len(unimolecular) == 13 and len(multi) == 199
+    assert len(unimolecular) == 14 and len(multi) == 207
     # And the pairing this buys against a real rule set, which is the number a run prints. 168 and
     # not 183 since the fifteen duplicate `iSCB` rows were deleted; each was already dropped at load,
     # so this count fell without any pairing losing a rule that compiles. 169 once `Hartenfeller 4b`
-    # gave the benzothiazole the carboxylic-acid route its benzoxazole twin already had.
-    assert forward.paired_rules == 169
+    # gave the benzothiazole the carboxylic-acid route its benzoxazole twin already had; 172 once
+    # `Hartenfeller 52` split into four C4/C5 carbon-or-hydrogen variants.
+    assert forward.paired_rules == 172
     assert forward.paired_rules / len(sources) > 0.95
 
 
@@ -420,7 +421,7 @@ def test_the_competitor_channel_has_the_multi_component_rules_to_work_with() -> 
         "medchem", TEMPLATE_FILES["medchem"]
     )
     forward = load_forward_library(sources)
-    assert sum(1 for arity in forward.arities if arity >= 2) == 199
+    assert sum(1 for arity in forward.arities if arity >= 2) == 207
 
     # The probe refuses to be built without a union, because every rule it runs needs one.
     with pytest.raises(TypeError):
@@ -908,6 +909,7 @@ REDOX_HYDROGEN = {
     "FWD MC 79": "reductant",
     "FWD PG 15r": "reductant",
     "FWD PG 2r": "reductant",
+    "FWD PG 19r": "reductant",
 }
 
 

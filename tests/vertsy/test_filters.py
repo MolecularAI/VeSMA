@@ -1292,6 +1292,27 @@ def test_a_species_that_does_not_exist_as_drawn_is_refused_everywhere() -> None:
         ("B 34", "CC(O)CC1=CO1", True),
         ("B 34", "CC(O)CC1CO1", False),
         ("B 34", "C1=CC1", False),
+        # Unprotected primary alpha-amino acids self-condense under activation, and their acyl
+        # chlorides are not isolable; Boc-protected glycine passes both.
+        ("B 35", "NCC(=O)O", True),
+        ("B 35", "CC(C)(C)OC(=O)NCC(=O)O", False),
+        ("B 36", "NCC(=O)Cl", True),
+        ("B 36", "CC(C)(C)OC(=O)NCC(=O)Cl", False),
+        ("B 37", "COC(=O)CN", True),
+        ("B 37", "CC(C)(C)OC(=O)NCC(=O)OC", False),
+        # Divalent aliphatic sulfur and thiocarbonyls poison heterogeneous Pd/C hydrogenation and
+        # hydrogenolysis; aromatic sulfur heterocycles and oxidised sulfur are spared.
+        ("B 38", "CSC1=NCCN(Cc2ccccc2)C1(C)C", True),
+        ("B 38", "CC1(C)C(=S)NCCN1Cc1ccccc1", True),
+        ("B 38", "CCSCc1ccccc1", True),
+        ("B 38", "CCS", True),
+        ("B 38", "CCSSCC", True),
+        ("B 38", "c1ccsc1", False),
+        ("B 38", "c1cscn1", False),
+        ("B 38", "CS(=O)(=O)c1ccccc1", False),
+        ("B 38", "CS(=O)(=O)Nc1ccccc1", False),
+        ("B 38", "CS(=O)c1ccccc1", False),
+        ("B 38", "CC1(C)c2nc(-c3ccc(F)cc3)c(Nc3ccc(F)cc3)n2CCN1Cc1ccccc1", False),
     ]
     molecules = [molecule(smiles) for _code, smiles, _want in cases]
     pairs = [(at[code], row) for row, (code, _s, _w) in enumerate(cases)]
@@ -1303,7 +1324,7 @@ def test_a_species_that_does_not_exist_as_drawn_is_refused_everywhere() -> None:
 def test_the_non_isolable_rows_are_unscoped_so_they_reach_every_rule() -> None:
     """The fault is a property of the molecule, so no template is exempt from it."""
     vetoes = read_vetoes(VETOES)
-    family = {f"B {n}" for n in (*range(23, 30), 32, 33, 34)}
+    family = {f"B {n}" for n in (*range(23, 30), 32, 33, 34, 36)}
 
     assert all(not veto.scope for veto in vetoes if veto.code in family)
     # A rule no scoped row names still carries every one of them.
