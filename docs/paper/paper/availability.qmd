@@ -2,7 +2,7 @@
 
 - **Project name:** VeSMA
 - **Project home page:** [https://github.com/MolecularAI/VeSMA](https://github.com/MolecularAI/VeSMA)
-- **Archived version:** `10.5281/zenodo.24397958`
+- **Archived version:** [https://doi.org/10.5281/zenodo.24397958](https://doi.org/10.5281/zenodo.24397958)
 - **Operating systems:** Linux for CPU and CUDA; macOS for CPU and Metal; other CPU platforms may work but are not claimed by the release validation
 - **Programming language:** Python 3.14 or later; CUDA C++ and Metal Shading Language for the corresponding backends
 - **Other requirements:** NumPy and the dependencies declared in `pyproject.toml`; RDKit and RDChiral for interoperability and reference-validation extras; CuPy/CUDA 12 for NVIDIA execution; Apple Metal tooling for the Metal extension
@@ -19,13 +19,18 @@ Alexey Voronov is an employee of AstraZeneca and has stock ownership and/or stoc
 
 AR was supported by an Inserm Research Chair (Inserm Chaire de Recherche) through ANR grant ANR-22-CPJ1-0044-01.
 
+## Acknowledgements
+
+The authors are grateful to the RDKit contributors and the developers of the open-source cheminformatics and retrosynthesis software on which this work builds.
+
 ## Authors' contributions
 
 AV conceived the project, selected the architecture, directed and reviewed the software implementation, designed and interpreted the validation, created the figures, and drafted the manuscript. AR contributed to methodology, writing and revision. Both authors reviewed and approved the final manuscript; AV accepts responsibility for the software and computational results.
 
-## Acknowledgements
+## Data availability
 
-The authors are grateful to the RDKit contributors and the developers of the open-source cheminformatics and retrosynthesis software on which this work builds.
+VeSMA code is publicly available at the following repository: [https://github.com/MolecularAI/VeSMA](https://github.com/MolecularAI/VeSMA) under Apache-2.0 license, with no restrictions on use by non-academic
+users. Test data is included with the repository download. Repository snapshot (version 0.1.0) has additionally been made available via Zenodo at [https://doi.org/10.5281/zenodo.24397958](https://doi.org/10.5281/zenodo.24397958).
 
 ## Trademark notice
 
