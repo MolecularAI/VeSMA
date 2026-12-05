@@ -92,6 +92,7 @@ from vertsy.costs import (
     shared,
     steps_equivalent,
     uncurated,
+    zero_based,
 )
 from vertsy.expansions import Expansions
 from vertsy.filters import (
@@ -151,6 +152,7 @@ from vertsy.selectivity import (
     CentreAtom,
     Competes,
     ProbeReport,
+    Reduce,
     competitor_probe,
     conditions_allow,
     declared_molecularity,
@@ -543,6 +545,18 @@ YIELD_SITES = os.environ.get("AOSTAR_HOST_YIELD_SITES", "").strip() or "shared:0
 YIELD_COMPETITORS = (
     os.environ.get("AOSTAR_HOST_YIELD_COMPETITORS", "").strip() or "none"
 )
+# Constructive competitor survival under `yield`, as `shared:<share>[:<floor>]` (0-based count),
+# `bands[:<s2>:<s3>:...]` (1-based relative survival bands via `severity_outcomes`), or `none`.
+# Reads only non-destructive competing reactions (`competitors:constructive`, the complement of
+# `competitors:destructive`), so nothing is double-counted with `competitors:severity`.
+#
+# Under the default `shared:0.80:0.45` (wrapped in `zero_based`), `0` is clean (`1.0`), `1` takes
+# one share (`0.80`), `2` takes `0.64`, down to `floor = 0.45`. Under `bands`, each constructive
+# competitor is scored relative to the intended reaction's own yield via `y / (y + e)` and mapped
+# through `CONSTRUCTIVE_SURVIVALS`.
+YIELD_CONSTRUCTIVE = (
+    os.environ.get("AOSTAR_HOST_YIELD_CONSTRUCTIVE", "").strip() or "shared:0.80:0.45"
+)
 # What a reaction yields when no forward row names it, which is most retro rules. **At or below the
 # curated median of 0.80, and that is a measured trap rather than a style note**: `shape_of` takes
 # the minimum over an application's templates, so a default kinder than the curated values makes
@@ -574,6 +588,10 @@ SEVERITY_EDGES = (0.56, 0.49, 0.41)
 # What each band keeps, as the representative survival of the ratios that land in it. Band 1 is
 # clean and has to keep exactly 1.0, because a channel's `1` is the price's free reference.
 SEVERITY_SURVIVALS = (1.0, 0.60, 0.52, 0.44, 0.37)
+# Gentle relative survivals for constructive competitors when `YIELD_CONSTRUCTIVE` uses `bands`
+# (or when a caller wires `constructive_band_reducer` + `banded(CONSTRUCTIVE_SURVIVALS)` directly).
+# Band 1 is clean (`1.0`); bands 2..5 step down over the same `SEVERITY_EDGES` ratios `y / (y + e)`.
+CONSTRUCTIVE_SURVIVALS = (1.0, 0.85, 0.78, 0.70, 0.62)
 PENALTY_SITES = os.environ.get("AOSTAR_HOST_PENALTY_SITES", "").strip() or "steps"
 PENALTY_COMPETITORS = (
     os.environ.get("AOSTAR_HOST_PENALTY_COMPETITORS", "").strip() or "none"
@@ -1403,29 +1421,45 @@ def factor_of(shape: str) -> Factor:
     )
 
 
-def factors_of(sites: str, competitors: str, severity: bool = False) -> Factors | None:
+def factors_of(
+    sites: str,
+    competitors: str,
+    severity: bool = False,
+    constructive: str = "none",
+) -> Factors | None:
     """The `yield` counterpart of :func:`penalties_of`, channel by channel.
 
     Measuring without pricing works the same way here, and so does switching one channel off: the
-    two measure different chemistry and whether either carries signal is answered one at a time.
+    channels measure different chemistry and whether any carries signal is answered one at a time.
+
+    Count-based competitor channels (`competitors`, `competitors:constructive`) are wrapped in
+    :func:`vertsy.costs.zero_based` because `drop_intended` makes `0` clean and `1` already one
+    competing reaction, unlike 1-based `sites` and `competitors:severity` bands.
 
     No `doubted` or `uncurated` wrapper yet, so a silent or unprobed measurement reads as a clean
     1.0 -- which is what the bare curves already do and what `steps` did before
     `PENALTY_SILENT_SITES` was turned on. Pricing silence under a yield means naming the fraction a
     silent probe should imply, and that is a separate decision from naming the curve.
     """
-    chosen = {
-        channel: factor_of(shape)
-        for channel, shape in (("sites", sites), ("competitors", competitors))
-        if shape != "none"
-    }
+    chosen: dict[str, Factor] = {}
+    if sites != "none":
+        chosen["sites"] = factor_of(sites)
+    if competitors != "none":
+        chosen["competitors"] = zero_based(factor_of(competitors))
+    if constructive == "bands" or constructive.startswith("bands:"):
+        rest = constructive.removeprefix("bands").lstrip(":")
+        survivals = (
+            (1.0, *(float(part) for part in rest.split(":")))
+            if rest
+            else CONSTRUCTIVE_SURVIVALS
+        )
+        chosen["competitors:constructive"] = banded(survivals)
+    elif constructive != "none":
+        chosen["competitors:constructive"] = zero_based(factor_of(constructive))
     if severity:
-        # The one competitor reading that is priced, and the only one shaped for it. Its column is
-        # a *band* and not a count, so the curve is a lookup rather than a geometry: three mild
-        # competitors are not a worse band than one, so there is nothing for a geometry to
-        # compound. Band 1 is "nothing destructive fired", which puts clean on the price's free
-        # reference -- a count channel cannot do that, because `drop_intended` makes its `0` clean
-        # and its `1` one competitor.
+        # Destructive competitors are priced by relative severity band rather than count: one
+        # reaction that destroys the substrate hurts as much as two, and how much it hurts depends
+        # on the intended reaction's own yield. Band 1 is "nothing destructive fired" (1.0).
         chosen["competitors:severity"] = banded(SEVERITY_SURVIVALS)
     return chosen or None
 
@@ -1454,7 +1488,9 @@ def substrate_of() -> Substrate | None:
     if not FORWARD_PROBE:
         return None
     if PRICE == "yield":
-        factors = factors_of(YIELD_SITES, YIELD_COMPETITORS, SEVERITY_PRICE)
+        factors = factors_of(
+            YIELD_SITES, YIELD_COMPETITORS, SEVERITY_PRICE, YIELD_CONSTRUCTIVE
+        )
         return None if factors is None else partial(compounded, factors=factors)
     penalties = penalties_of(PENALTY_SITES, PENALTY_COMPETITORS)
     return None if penalties is None else partial(selective, penalties=penalties)
@@ -1468,12 +1504,15 @@ def penalties_of(sites: str, competitors: str) -> Penalties | None:
     separately from its effect. A single channel can be switched off the same way, which is how the
     two are measured apart -- competing sites and competing reactions are different chemistry, and
     whether either carries signal is a question to answer one at a time.
+
+    `competitors` is wrapped in :func:`vertsy.costs.zero_based` so `0` is clean and `1` is already
+    one competing reaction.
     """
-    chosen = {
-        channel: multiplier_of(shape)
-        for channel, shape in (("sites", sites), ("competitors", competitors))
-        if shape != "none"
-    }
+    chosen: dict[str, Multiplier] = {}
+    if sites != "none":
+        chosen["sites"] = multiplier_of(sites)
+    if competitors != "none":
+        chosen["competitors"] = zero_based(multiplier_of(competitors))
     # Only `sites` doubts its silence, because only there does silence mean something went wrong.
     if "sites" in chosen and PENALTY_SILENT_SITES != 1.0:
         chosen["sites"] = doubted(chosen["sites"], silent=PENALTY_SILENT_SITES)
@@ -1565,6 +1604,8 @@ class ForwardLibrary:
     the first. A rule no forward row names is absent here and takes the caller's default, which is
     most of them.
     """
+    row_yields: tuple[float, ...] = ()
+    """Per **forward** rule, its raw `typical_yield` before filtering by severity band."""
 
     @property
     def paired_rules(self) -> int:
@@ -1688,6 +1729,7 @@ def load_forward_library(sources: Sequence[RuleSource]) -> ForwardLibrary:
         conditions=conditions,
         severity=severity,
         efficiency=efficiency,
+        row_yields=row_yield,
         arities=template_arities(smarts),
         declared=declared_molecularity(smarts),
         # `probes` and `scope` are unioned here and nowhere else. They mean different things and
@@ -2163,7 +2205,11 @@ def layered_match(
                 channel
                 for channel in ("competitors", "sites")
                 + (
-                    ("competitors:destructive", "competitors:severity")
+                    (
+                        "competitors:constructive",
+                        "competitors:destructive",
+                        "competitors:severity",
+                    )
                     if SEVERITY
                     else ()
                 )
@@ -2739,6 +2785,7 @@ def metal_arm(
     assignment_probe_cap: int = 8,
     forward: ForwardLibrary | None = None,
     channels: Collection[str] = (),
+    reducers: Mapping[str, Reduce] | None = None,
     vetoes: VetoLayer | None = None,
 ) -> Arm:
     from vesma.cpu_matcher import CpuReactionMatcher
@@ -2879,7 +2926,9 @@ def metal_arm(
     match = layered_match(
         lifted,
         probes=(
-            metal_probes(forward, channels, probe_reports, probe_seconds)
+            metal_probes(
+                forward, channels, probe_reports, probe_seconds, reducers=reducers
+            )
             if forward is not None
             else {}
         ),
@@ -2951,6 +3000,7 @@ def cpu_arm(
     n_jobs: int | None,
     forward: ForwardLibrary | None = None,
     channels: Collection[str] = (),
+    reducers: Mapping[str, Reduce] | None = None,
     vetoes: VetoLayer | None = None,
 ) -> Arm:
     """Vesma end to end on the host: its matcher, its molecules, its keys, no device.
@@ -3012,7 +3062,9 @@ def cpu_arm(
     match = layered_match(
         lifted,
         probes=(
-            cpu_probes(forward, channels, probe_reports, probe_seconds)
+            cpu_probes(
+                forward, channels, probe_reports, probe_seconds, reducers=reducers
+            )
             if forward is not None
             else {}
         ),
@@ -3114,6 +3166,58 @@ def timed_probe(seconds: dict[str, float], channel: str, probe: Any) -> Any:
     return timed(seconds, channel, probe)
 
 
+def severity_band_reducer(
+    forward: ForwardLibrary,
+    *,
+    edges: Sequence[float] = SEVERITY_EDGES,
+    default_yield: float = YIELD_DEFAULT,
+) -> Reduce:
+    """Relative survival band reducer for destructive competitors (`y / (y + e)`)."""
+
+    def intended_yield(rule: int) -> float:
+        return forward.yields.get(rule, default_yield)
+
+    return severity_outcomes(forward.efficiency, intended_yield, edges)
+
+
+def constructive_band_reducer(
+    forward: ForwardLibrary,
+    *,
+    edges: Sequence[float] = SEVERITY_EDGES,
+    default_yield: float = YIELD_DEFAULT,
+) -> Reduce:
+    """Relative survival band reducer for constructive competitors (`y / (y + e)`).
+
+    Uses each non-destructive forward row's own `typical_yield` against the intended rule's yield,
+    returning band `1` when nothing constructive fired and higher bands for stronger competitors.
+    """
+    constructive_efficiency = tuple(
+        value if band != "destructive" else 0.0
+        for value, band in zip(forward.row_yields, forward.severity, strict=True)
+    )
+
+    def intended_yield(rule: int) -> float:
+        return forward.yields.get(rule, default_yield)
+
+    return severity_outcomes(constructive_efficiency, intended_yield, edges)
+
+
+def default_reducers(
+    forward: ForwardLibrary, *, constructive: str = YIELD_CONSTRUCTIVE
+) -> dict[str, Reduce]:
+    """Per-channel reducer defaults derived from the run's configuration.
+
+    Callers composing arms directly in Python can bypass this and inject any `Mapping[str, Reduce]`
+    into :func:`channel_probes`, :func:`metal_arm`, or :func:`cpu_arm`.
+    """
+    reducers: dict[str, Reduce] = {
+        "competitors:severity": severity_band_reducer(forward),
+    }
+    if constructive == "bands" or constructive.startswith("bands:"):
+        reducers["competitors:constructive"] = constructive_band_reducer(forward)
+    return reducers
+
+
 def channel_probes(
     forward: ForwardLibrary,
     channels: Collection[str],
@@ -3123,6 +3227,7 @@ def channel_probes(
     key: Any,
     combine: Any,
     seconds: dict[str, float],
+    reducers: Mapping[str, Reduce] | None = None,
 ) -> dict[str, Any]:
     """One probe per requested channel, over whatever molecules an arm happens to hold.
 
@@ -3167,16 +3272,7 @@ def channel_probes(
             "combine an application's precursors into one molecule."
         )
 
-    # What the relative severity reduction needs: each candidate's own degradation efficiency, and
-    # the yield of whichever reaction was intended. Both come from one column read one way, and the
-    # ratio between them is computed where both are known -- which is the only place it can be,
-    # since a `Factor` sees one integer and cannot ask what the step was for.
-    def intended_yield(rule: int) -> float:
-        return forward.yields.get(rule, YIELD_DEFAULT)
-
-    severity_reduce = severity_outcomes(
-        forward.efficiency, intended_yield, SEVERITY_EDGES
-    )
+    resolved_reducers = default_reducers(forward) if reducers is None else reducers
     for channel in competitor_channels:
         built[channel] = timed_probe(
             seconds,
@@ -3190,14 +3286,7 @@ def channel_probes(
                 competes=_competes_for(channel, forward),
                 admit_unimolecular=UNIMOLECULAR,
                 channel=channel,
-                # Offering this channel only the destructive candidates is an optimisation that
-                # cannot change its value: every other band ranks 0 and `max` over them is the same
-                # 1 the empty case gives. It is the difference between 6 candidate rules and ~64.
-                reduce=(
-                    severity_reduce
-                    if channel == "competitors:severity"
-                    else distinct_outcomes
-                ),
+                reduce=resolved_reducers.get(channel, distinct_outcomes),
                 report=reports.append,
             ),
         )
@@ -3377,6 +3466,15 @@ def _competes_for(channel: str, forward: ForwardLibrary) -> Competes | None:
         return lambda intended, candidate: (
             runs_here(intended, candidate) and candidate in destructive
         )
+    if channel == "competitors:constructive":
+        # Exact complement of `competitors:destructive` so destructive rows are priced exclusively
+        # through `competitors:severity` and never double-counted here.
+        destructive = frozenset(
+            rule for rule, band in enumerate(forward.severity) if band == "destructive"
+        )
+        return lambda intended, candidate: (
+            runs_here(intended, candidate) and candidate not in destructive
+        )
     patterns = reaction_patterns_from_smarts(forward.smarts, cache=True)
     if channel == "competitors:same-site":
         same = same_site(patterns, forward.intended_centres)
@@ -3393,8 +3491,8 @@ def _competes_for(channel: str, forward: ForwardLibrary) -> Competes | None:
         )
     raise ValueError(
         f"unknown competitor channel {channel!r}; expected 'competitors', "
-        "'competitors:destructive', 'competitors:severity', 'competitors:same-site' or "
-        "'competitors:different-site'."
+        "'competitors:constructive', 'competitors:destructive', 'competitors:severity', "
+        "'competitors:same-site' or 'competitors:different-site'."
     )
 
 
@@ -3403,6 +3501,8 @@ def metal_probes(
     channels: Collection[str],
     reports: list[ProbeReport],
     seconds: dict[str, float],
+    *,
+    reducers: Mapping[str, Reduce] | None = None,
 ) -> dict[str, Any]:
     """Both channels on the device, with nothing but keys coming back.
 
@@ -3435,6 +3535,7 @@ def metal_probes(
         key=metal_short_ring_wl_key,
         combine=metal_combine,
         seconds=seconds,
+        reducers=reducers,
     )
 
 
@@ -3443,6 +3544,8 @@ def cpu_probes(
     channels: Collection[str],
     reports: list[ProbeReport],
     seconds: dict[str, float],
+    *,
+    reducers: Mapping[str, Reduce] | None = None,
 ) -> dict[str, Any]:
     """Both channels, over vesma ``CMol`` molecules, which is what this arm's batch holds.
 
@@ -3462,7 +3565,14 @@ def cpu_probes(
         return [short_ring_wl_keyer.encode(molecule) for molecule in mols]
 
     return channel_probes(
-        forward, channels, reports, matcher, key=key, combine=combine, seconds=seconds
+        forward,
+        channels,
+        reports,
+        matcher,
+        key=key,
+        combine=combine,
+        seconds=seconds,
+        reducers=reducers,
     )
 
 
@@ -3471,6 +3581,8 @@ def rdkit_probes(
     channels: Collection[str],
     reports: list[ProbeReport],
     seconds: dict[str, float],
+    *,
+    reducers: Mapping[str, Reduce] | None = None,
 ) -> dict[str, Any]:
     """One forward probe per requested channel, over RDKit molecules -- this arm's batch.
 
@@ -3529,6 +3641,7 @@ def rdkit_probes(
         key=key,
         combine=None,
         seconds=seconds,
+        reducers=reducers,
     )
 
 
@@ -3542,6 +3655,7 @@ def rdkit_arm(
     n_jobs: int | None,
     forward: ForwardLibrary | None = None,
     channels: Collection[str] = (),
+    reducers: Mapping[str, Reduce] | None = None,
     vetoes: VetoLayer | None = None,
 ) -> Arm:
     from rdkit import Chem, RDLogger
@@ -3604,7 +3718,9 @@ def rdkit_arm(
     match = layered_match(
         lifted,
         probes=(
-            rdkit_probes(forward, channels, probe_reports, probe_seconds)
+            rdkit_probes(
+                forward, channels, probe_reports, probe_seconds, reducers=reducers
+            )
             if forward is not None
             else {}
         ),
@@ -3817,9 +3933,16 @@ def sweep_price(
         return compounded(
             by_rule(yield_base(yields), uniform=False),
             state.outcomes,
-            # The sweep varies the two count channels; severity stays at the run's own setting, so
-            # a shape comparison is not silently also a severity comparison.
-            factors_of(sites, competitors, SEVERITY_PRICE) or {},
+            # The sweep varies the two count channels; severity and constructive stay at the run's
+            # own setting unless the sweep explicitly prices unsplit `competitors` (avoiding
+            # double-counting).
+            factors_of(
+                sites,
+                competitors,
+                SEVERITY_PRICE,
+                YIELD_CONSTRUCTIVE if competitors == "none" else "none",
+            )
+            or {},
         )
     sites, _, competitors = shape.partition("/")
     return selective(
@@ -4080,6 +4203,7 @@ def run_target(
     smarts: Sequence[str] = (),
     *,
     selection: Select | None = None,
+    substrate: Substrate | None = None,
 ) -> TargetResult:
     """One target, one effort shape, on the 0.001 -> 1.0 anytime schedule with a max fold."""
     widths = effort_widths(width, passes)
@@ -4110,7 +4234,8 @@ def run_target(
     # `None` when the probe is off, or when it is on and deliberately not priced -- which fills the
     # store and the coverage report while leaving every cost exactly as it was, so the probe's wall
     # clock can be measured separately from its effect.
-    substrate = substrate_of()
+    if substrate is None:
+        substrate = substrate_of()
 
     select_calls = 0
     measured_select = timed(phases, "select", scheduled)
@@ -4601,7 +4726,11 @@ def run_target(
                 )
                 for channel in ("sites", "competitors")
                 + (
-                    ("competitors:destructive", "competitors:severity")
+                    (
+                        "competitors:constructive",
+                        "competitors:destructive",
+                        "competitors:severity",
+                    )
                     if SEVERITY
                     else ()
                 )
@@ -5100,10 +5229,16 @@ def test_bench_host_aostar(benchmark: Any) -> None:
     # arm narrows this to `sites` over unimolecular rules, and says so.
     channels = ("sites", "competitors") if FORWARD_PROBE else ()
     if FORWARD_PROBE and SEVERITY:
-        # Both readings of one probe: the count says how often and which rows, the severity says
-        # how bad, and only the second is shaped for a price. Keeping the count is what makes the
-        # decision to price severity checkable against the thing it replaces.
-        channels += ("competitors:destructive", "competitors:severity")
+        # Partition of competitors by severity: constructive counts non-destructive competing
+        # reactions, destructive counts degradations, and severity scores the worst degradation
+        # relative to the intended reaction's yield.
+        channels += (
+            "competitors:constructive",
+            "competitors:destructive",
+            "competitors:severity",
+        )
+    elif FORWARD_PROBE and PRICE == "yield" and YIELD_CONSTRUCTIVE != "none":
+        channels += ("competitors:constructive",)
     if FORWARD_PROBE and SPLIT_COMPETITORS:
         channels += ("competitors:same-site", "competitors:different-site")
     if forward is not None:
@@ -5112,7 +5247,8 @@ def test_bench_host_aostar(benchmark: Any) -> None:
             f"{forward.paired_rules} of {len(library.sources)} compiled templates "
             f"({forward.paired_rules / max(1, len(library.sources)):.1%}); "
             + (
-                f"price=yield sites={YIELD_SITES} competitors={YIELD_COMPETITORS}"
+                f"price=yield sites={YIELD_SITES} competitors={YIELD_COMPETITORS} "
+                f"constructive={YIELD_CONSTRUCTIVE} severity={SEVERITY_PRICE}"
                 if PRICE == "yield"
                 else f"price=steps sites={PENALTY_SITES} competitors={PENALTY_COMPETITORS}"
             ),
@@ -5247,6 +5383,17 @@ def test_bench_host_aostar(benchmark: Any) -> None:
             "route_depth_slack": ROUTE_DEPTH_SLACK,
             "route_cost_slack": ROUTE_COST_SLACK,
             "forward_probe": FORWARD_PROBE,
+            "price": PRICE,
+            "yield_sites": YIELD_SITES if FORWARD_PROBE and PRICE == "yield" else None,
+            "yield_competitors": (
+                YIELD_COMPETITORS if FORWARD_PROBE and PRICE == "yield" else None
+            ),
+            "yield_constructive": (
+                YIELD_CONSTRUCTIVE if FORWARD_PROBE and PRICE == "yield" else None
+            ),
+            "yield_severity": (
+                SEVERITY_PRICE if FORWARD_PROBE and PRICE == "yield" else None
+            ),
             "penalty_sites": PENALTY_SITES if FORWARD_PROBE else None,
             "penalty_competitors": PENALTY_COMPETITORS if FORWARD_PROBE else None,
             "route_candidate_limit": ROUTE_CANDIDATE_LIMIT,

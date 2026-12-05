@@ -437,20 +437,17 @@ def select_solved_routes(
 
         Not a cost the report charges -- it is the denominator that lets a route's utility be
         *decomposed*, so a reader can see how much of a route's price was its length and how much
-        was its selectivity. It therefore has to be the price's **multiplicative identity**: the
-        count every multiplier shape charges exactly 1.0 for. Any other choice can exceed the real
-        cost and turn the decomposition's remainder negative, which `factor_of_cost` refuses.
+        was its selectivity. That denominator is ``price.base(rule)``: what the template costs
+        before any substrate channel adds to it.
 
-        That identity is ``1`` -- one distinct product, a clean step -- and it is the *only* count
-        that qualifies. Zero is a measurement: it says the forward chemistry ran and made nothing,
-        which :func:`vertsy.costs.doubted` charges for. `UNPROBED` is also a measurement, of a
-        different kind: it says nobody looked, which :func:`vertsy.costs.uncurated` charges for.
-        This used to pass `UNPROBED` and was correct for as long as nothing priced it; the day a
-        run did, a genuinely clean step cost *less* than its own denominator and the remainder went
-        negative. With nothing pricing `UNPROBED` the two are identical, so the fix changes no
-        recorded number.
+        Every substrate price (:func:`vertsy.costs.compounded`, :func:`vertsy.costs.selective`,
+        :func:`vertsy.costs.surcharged`) builds ``charge`` by adding non-negative log-costs to or
+        multiplying ``base`` by at least ``1.0``, so ``step_log_cost >= price.base(rule)`` holds
+        and ``factor_of_cost`` never sees a negative remainder -- whether a channel is 1-based
+        (``sites``, severity bands), 0-based (``competitors`` via :func:`vertsy.costs.zero_based`),
+        or charges sentinels via :func:`vertsy.costs.doubted` or :func:`vertsy.costs.uncurated`.
         """
-        return price.charge(rule, (1,) * len(price.channels))
+        return price.base(rule)
 
     @cache
     def applications(product: int) -> tuple[tuple[int, tuple[int, ...]], ...]:

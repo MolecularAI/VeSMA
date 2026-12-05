@@ -66,6 +66,7 @@ __all__ = [
     "steps_equivalent",
     "surcharged",
     "unmeasured",
+    "zero_based",
 ]
 
 # How many steps one step is worth, given a measurement of it. ``1.0`` is "worth exactly
@@ -324,6 +325,27 @@ def uncurated(multiplier: Multiplier, *, unprobed: float) -> Multiplier:
     return worth
 
 
+def zero_based(curve: Callable[[int], float]) -> Callable[[int], float]:
+    """Adapt a 1-based outcome curve to a 0-based count channel.
+
+    Outcome curves (:func:`shared`, :func:`steps_equivalent`, :func:`flat`, :func:`graded`) read
+    ``1`` as clean ("one distinct product, the intended one") and begin charging at ``2``. That
+    matches ``sites``, where the intended product is included in the count, but is off by one for
+    rival-reaction count channels (``competitors``, ``competitors:constructive``), where
+    ``drop_intended`` makes ``0`` clean ("no rival reactions") and ``1`` already one competitor.
+
+    Shifting non-sentinel counts by ``+1`` maps ``0 -> 1`` (clean, ``1.0``), ``1 -> 2`` (first
+    competitor), ``2 -> 3`` (second competitor), while preserving :data:`UNPROBED` (``-1``) as
+    :data:`UNPROBED` so an unprobed application stays unprobed and commutes with
+    :func:`uncurated`.
+    """
+
+    def shifted(outcomes: int) -> float:
+        return curve(UNPROBED if outcomes <= UNPROBED else outcomes + 1)
+
+    return shifted
+
+
 def by_rule(base: Callable[[int], float], *, uniform: bool = True) -> StepPrice:
     """A price that reads the template and nothing else -- a template prior, and no substrate.
 
@@ -535,9 +557,11 @@ def compounded(
 
     Three properties, each of which something downstream depends on:
 
-    * **Clean is free.** Every :class:`Factor` returns exactly ``1.0`` below two, so
-      ``charge(rule, (1,) * n) == base(rule)``. :func:`vertsy.route_selection.clean_log_cost` needs
-      no change and :func:`factor_of_cost` never sees a negative remainder.
+    * **Clean is free.** Every :class:`Factor` returns ``1.0`` on its own clean reading (``1`` for
+      1-based channels like ``sites`` and severity bands, ``0`` for 0-based count channels wrapped
+      in :func:`zero_based`), and :func:`vertsy.route_selection.clean_log_cost` reads
+      ``price.base`` directly -- so :func:`factor_of_cost` never sees a negative remainder
+      regardless of a channel's zero point.
     * **The report's factor is the product.** ``reaction_cost - clean_cost`` is exactly
       ``-log(prod f_c)``, so the printed selectivity *is* the product of the per-channel yields --
       for every rule, and independently of what its base happens to be.
@@ -650,8 +674,8 @@ def surcharged(
 def banded(survivals: Sequence[float]) -> Factor:
     """A :class:`Factor` that reads a **band ordinal** rather than a count, from a lookup.
 
-    ``survivals[0]`` is what band ``1`` keeps and has to be exactly ``1.0``, because a channel's
-    ``1`` is the price's free reference -- see :func:`vertsy.route_selection.clean_log_cost`. Each
+    ``survivals[0]`` is what band ``1`` keeps and has to be exactly ``1.0``, because band ``1`` is
+    the clean band ("nothing destructive fired") and must add nothing on top of ``price.base``. Each
     entry after it is what the next band keeps, and the sequence has to be non-increasing: a worse
     band may keep the same share but never more. An ordinal past the end reads as the last entry,
     so a band vocabulary can grow without the curve lying about the bands it does not know.

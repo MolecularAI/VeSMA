@@ -403,6 +403,56 @@ def test_the_utility_denominator_is_the_price_multiplicative_identity() -> None:
     assert shapes["doubted"](SILENT) > 1.0
 
 
+def test_utility_decomposition_handles_zero_based_channels() -> None:
+    """`clean_log_cost` uses `price.base`, so 0-based channels never produce negative remainders.
+
+    Previously `clean_log_cost` called `price.charge(rule, (1,) * n)`. On a 0-based competitor
+    channel wrapped in `zero_based`, `1` is already one competitor, so a genuinely clean step with
+    count `0` cost *less* than `charge(rule, (1,))` and `factor_of_cost` raised on a negative
+    remainder.
+    """
+    from vertsy.costs import by_rule, compounded, cost_of_factor, shared, zero_based
+
+    expansions: Expansions[str] = Expansions(NumpyExpansionStore(), DictInterner())
+    target, clean_sm, rival_sm = expansions.intern(
+        ["target", "clean", "rival"]
+    ).tolist()
+    expansions.mark_expanded(np.array([target], dtype=np.int64))
+    add_application(
+        expansions,
+        target,
+        0,
+        [clean_sm],
+        outcomes={"sites": 1, "competitors:constructive": 0},
+    )
+    add_application(
+        expansions,
+        target,
+        0,
+        [rival_sm],
+        outcomes={"sites": 1, "competitors:constructive": 1},
+    )
+    state = prepare_graph(expansions, {"clean", "rival"})
+    price = compounded(
+        by_rule(lambda rule: cost_of_factor(0.8), uniform=False),
+        state.outcomes,
+        {
+            "sites": shared(0.85, floor=0.5),
+            "competitors:constructive": zero_based(shared(0.8, floor=0.45)),
+        },
+    )
+
+    selection = select_solved_routes(target, state, limit=2, price=price)
+    by_precursor = {
+        state.expansions.decode([item.route.precursors[0].product])[0]: item.score
+        for item in selection.routes
+    }
+    assert by_precursor["clean"].reaction_factor_product == pytest.approx(1.0)
+    assert by_precursor["clean"].utility == pytest.approx(0.8)
+    assert by_precursor["rival"].reaction_factor_product == pytest.approx(0.8)
+    assert by_precursor["rival"].utility == pytest.approx(0.64)
+
+
 # ------------------------------------------------------------------ the diversity floor
 
 

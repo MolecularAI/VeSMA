@@ -38,6 +38,7 @@ from vertsy.costs import (
     steps_equivalent,
     surcharged,
     uncurated,
+    zero_based,
 )
 from vertsy.expansions import Expansions
 from vertsy.interner import DictInterner
@@ -709,3 +710,46 @@ def test_a_compounded_channel_with_no_table_costs_nothing() -> None:
     assert price.channels == ("sites", "competitors")
     assert price.outcomes(0, (7,)) == (UNPROBED, UNPROBED)
     assert rule_price(price, 0, (7,)) == pytest.approx(0.105)
+
+
+def test_zero_based_shifts_counts_and_preserves_unprobed() -> None:
+    """0-based competitor counts treat 0 as clean and 1 as the first competitor."""
+    factor = zero_based(shared(0.8, floor=0.45))
+    assert factor(UNPROBED) == 1.0
+    assert factor(0) == 1.0
+    assert factor(1) == pytest.approx(0.8)
+    assert factor(2) == pytest.approx(0.64)
+    assert factor(4) == pytest.approx(0.45)
+
+    assert zero_based(steps_equivalent)(0) == 1.0
+    assert zero_based(steps_equivalent)(1) == 3.0
+    assert zero_based(flat(1.5))(0) == 1.0
+    assert zero_based(flat(1.5))(1) == 1.5
+    assert zero_based(graded(0.1))(0) == 1.0
+    assert zero_based(graded(0.1))(1) == pytest.approx(1.1)
+    assert zero_based(graded(0.1))(7) == pytest.approx(1.7)
+
+    # Commutes with `uncurated` because `UNPROBED` stays `UNPROBED`.
+    left = zero_based(uncurated(graded(0.1), unprobed=1.2))
+    right = uncurated(zero_based(graded(0.1)), unprobed=1.2)
+    for count in (UNPROBED, 0, 1, 2, 5):
+        assert left(count) == pytest.approx(right(count))
+
+
+def test_compounded_mixes_one_based_and_zero_based_channels_cleanly() -> None:
+    """Clean is `(1, 0)` when `sites` is 1-based and `competitors:constructive` is 0-based."""
+    base = by_rule(lambda rule: cost_of_factor(0.8), uniform=False)
+    price = compounded(
+        base,
+        {},
+        {
+            "sites": shared(0.85, floor=0.5),
+            "competitors:constructive": zero_based(shared(0.8, floor=0.45)),
+        },
+    )
+
+    assert price.charge(0, (1, 0)) == price.base(0)
+    assert factor_of_cost(price.charge(0, (1, 1)) - price.base(0)) == pytest.approx(0.8)
+    assert factor_of_cost(price.charge(0, (2, 1)) - price.base(0)) == pytest.approx(
+        0.85 * 0.8
+    )

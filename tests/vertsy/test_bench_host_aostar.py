@@ -1030,7 +1030,10 @@ def test_a_sweep_entry_can_price_the_two_channels_differently() -> None:
     assert both is not None and split is not None and off is not None
     assert both["sites"](7) == pytest.approx(1.6)
     assert split["sites"](7) == 8.0
-    assert split["competitors"](7) == pytest.approx(1.6)
+    # `competitors` is 0-based (`0` clean, `1` one competitor, `7` seven competitors).
+    assert split["competitors"](0) == 1.0
+    assert split["competitors"](1) == pytest.approx(1.1)
+    assert split["competitors"](7) == pytest.approx(1.7)
     assert "competitors" not in off
 
 
@@ -1230,3 +1233,153 @@ def test_the_severity_band_is_priced_and_clean_stays_free() -> None:
         assert charged - clean == pytest.approx(-math.log(share))
         assert charged >= previous
         previous = charged
+
+
+def test_the_constructive_channel_is_the_complement_of_destructive() -> None:
+    """Constructive and destructive partition every admitted competitor with no overlap."""
+    from tests.vertsy.bench_host_aostar import (
+        TEMPLATE_FILES,
+        _competes_for,
+        load_forward_library,
+        load_template_library,
+    )
+
+    _count, _smarts, sources = load_template_library(
+        "medchem", TEMPLATE_FILES["medchem"]
+    )
+    forward = load_forward_library(sources)
+    all_comp = _competes_for("competitors", forward)
+    destructive = _competes_for("competitors:destructive", forward)
+    constructive = _competes_for("competitors:constructive", forward)
+    assert all_comp is not None and destructive is not None and constructive is not None
+
+    halogenating = next(
+        rule
+        for rule, provides in sorted(forward.conditions.items())
+        if "halogenating" in provides
+    )
+    n = len(forward.severity)
+    all_kept = {c for c in range(n) if all_comp(halogenating, c)}
+    dest_kept = {c for c in range(n) if destructive(halogenating, c)}
+    cons_kept = {c for c in range(n) if constructive(halogenating, c)}
+
+    assert dest_kept and cons_kept
+    assert dest_kept.isdisjoint(cons_kept)
+    assert dest_kept | cons_kept == all_kept
+
+
+def test_factors_of_prices_zero_based_constructive_competitors_cleanly() -> None:
+    """`competitors:constructive` is 0-based (`0` clean, `1` first competitor) alongside `sites` and `severity`."""
+    from tests.vertsy.bench_host_aostar import factors_of
+    from vertsy.costs import by_rule, compounded, cost_of_factor, factor_of_cost
+
+    factors = factors_of(
+        "shared:0.85:0.5", "none", severity=True, constructive="shared:0.80:0.45"
+    )
+    assert factors is not None
+    assert list(factors) == [
+        "sites",
+        "competitors:constructive",
+        "competitors:severity",
+    ]
+    price = compounded(
+        by_rule(lambda rule: cost_of_factor(0.80), uniform=False),
+        {},
+        factors,
+    )
+    # Clean: 1 site, 0 constructive competitors, severity band 1.
+    assert price.charge(0, (1, 0, 1)) == price.base(0)
+    assert factor_of_cost(price.charge(0, (1, 1, 1)) - price.base(0)) == pytest.approx(
+        0.80
+    )
+    assert factor_of_cost(price.charge(0, (1, 2, 1)) - price.base(0)) == pytest.approx(
+        0.64
+    )
+    assert factor_of_cost(price.charge(0, (1, 5, 1)) - price.base(0)) == pytest.approx(
+        0.45
+    )
+
+
+def test_constructive_band_reducer_and_factors_compose_as_relative_bands() -> None:
+    """Gentle relative bands score constructive rows by `y / (y + e)` and ignore destructive rows."""
+    import numpy as np
+
+    from tests.vertsy.bench_host_aostar import (
+        CONSTRUCTIVE_SURVIVALS,
+        TEMPLATE_FILES,
+        constructive_band_reducer,
+        default_reducers,
+        factors_of,
+        load_forward_library,
+        load_template_library,
+    )
+    from vertsy.costs import by_rule, compounded, cost_of_factor, factor_of_cost
+
+    _count, _smarts, sources = load_template_library(
+        "medchem", TEMPLATE_FILES["medchem"]
+    )
+    forward = load_forward_library(sources)
+    reducer = constructive_band_reducer(forward)
+
+    constructive_rule = next(
+        idx for idx, band in enumerate(forward.severity) if band != "destructive"
+    )
+    destructive_rule = next(
+        idx for idx, band in enumerate(forward.severity) if band == "destructive"
+    )
+    strong_retro = next(r for r, y in forward.yields.items() if y >= 0.85)
+    weak_retro = next(r for r, y in forward.yields.items() if y <= 0.65)
+
+    # Nothing fired or only a destructive row fired -> clean band 1.
+    assert reducer(
+        ["p"], np.empty((0, 4), dtype=np.int64), 1, None, [strong_retro]
+    ) == [1]
+    assert reducer(
+        ["p"],
+        np.array([[0, destructive_rule, 0, 0]], dtype=np.int64),
+        1,
+        None,
+        [strong_retro],
+    ) == [1]
+    # Constructive competitor hits harder against a weaker intended reaction than a stronger one.
+    strong_band = reducer(
+        ["p"],
+        np.array([[0, constructive_rule, 0, 0]], dtype=np.int64),
+        1,
+        None,
+        [strong_retro],
+    )[0]
+    weak_band = reducer(
+        ["p"],
+        np.array([[0, constructive_rule, 0, 0]], dtype=np.int64),
+        1,
+        None,
+        [weak_retro],
+    )[0]
+    assert 2 <= strong_band <= weak_band
+
+    # `default_reducers` binds `competitors:constructive` only when configured for `bands`.
+    assert "competitors:constructive" in default_reducers(forward, constructive="bands")
+    assert "competitors:constructive" not in default_reducers(
+        forward, constructive="shared:0.80:0.45"
+    )
+
+    # `factors_of` resolves both default `bands` and custom `bands:...` survivals.
+    factors = factors_of("none", "none", severity=False, constructive="bands")
+    assert factors is not None
+    price = compounded(
+        by_rule(lambda rule: cost_of_factor(0.80), uniform=False), {}, factors
+    )
+    assert price.charge(0, (1,)) == price.base(0)
+    for band, share in enumerate(CONSTRUCTIVE_SURVIVALS[1:], start=2):
+        assert factor_of_cost(
+            price.charge(0, (band,)) - price.base(0)
+        ) == pytest.approx(share)
+
+    custom = factors_of(
+        "none", "none", severity=False, constructive="bands:0.88:0.80:0.72:0.64"
+    )
+    assert custom is not None
+    assert custom["competitors:constructive"](1) == 1.0
+    assert custom["competitors:constructive"](2) == pytest.approx(0.88)
+    assert custom["competitors:constructive"](5) == pytest.approx(0.64)
