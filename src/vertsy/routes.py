@@ -29,6 +29,7 @@ __all__ = [
     "bounded_solvability",
     "collapsed_route_key",
     "count_recoveries",
+    "dead_end_sids",
     "decode_route",
     "encode_route",
     "forward_steps",
@@ -42,6 +43,7 @@ __all__ = [
     "loose_route_matches",
     "loose_route_replayed",
     "map_route_mols",
+    "optimistically_solved_sids",
     "pretty_string",
     "reaction_count",
     "reaction_depth",
@@ -175,6 +177,35 @@ def solved_sids(expansions: Expansions[K], stock_sids: SidArray) -> SidMask:
         solved[newly_solved_products] = True
         if int(solved.sum()) == solved_count:
             return solved
+
+
+def optimistically_solved_sids(
+    expansions: Expansions[K], stock_sids: SidArray
+) -> SidMask:
+    """Return a dense sid mask for products that can still reach stock or an unexpanded leaf.
+
+    Uses the same least fixpoint as :func:`solved_sids`, seeded with ``stock_sids`` union every
+    unexpanded interned sid. Because it is a *least* fixpoint, a pure cycle among already-expanded
+    nodes with no exit to stock or to an open leaf never enters the mask -- so its complement
+    (:func:`dead_end_sids`) identifies every proven dead end in the graph, including cyclic ones.
+    """
+    count = expansions.sid_count()
+    if count == 0:
+        return np.zeros(0, dtype=np.bool_)
+    all_sids = np.arange(count, dtype=np.int64)
+    unexpanded = all_sids[~expansions.is_expanded(all_sids)]
+    base = np.union1d(stock_sids, unexpanded).astype(np.int64, copy=False)
+    return solved_sids(expansions, base)
+
+
+def dead_end_sids(expansions: Expansions[K], stock_sids: SidArray) -> SidMask:
+    """Return a dense sid mask for products proven unsolvable within the explored graph.
+
+    A product is a dead end iff it is neither in stock nor able to reach stock or any unexpanded
+    leaf through any acyclic derivation: expanding further leaves elsewhere in the graph can never
+    solve it. Computed on demand rather than inside ``prepare_graph`` so search passes pay nothing.
+    """
+    return ~optimistically_solved_sids(expansions, stock_sids)
 
 
 def iter_solved_sid_routes(

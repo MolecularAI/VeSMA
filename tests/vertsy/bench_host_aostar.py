@@ -125,10 +125,10 @@ from vertsy.replay import (
     template_replay_routes,
 )
 from vertsy.route_alternatives import (
-    render_report_markdown,
-    report_from_json,
+    ForwardTemplateInfo,
     route_report,
     stored_veto_validator,
+    target_exploration_status,
 )
 from vertsy.route_selection import (
     RouteSelection,
@@ -194,7 +194,7 @@ from vesma.parallel import parallel_map
 from vesma.rejection import ChemistryRejection
 
 from .catalogue import Catalogue, Catalogues, merge
-from .route_report_data import archive_route
+from .route_report_data import archive_route, rule_display_name
 
 pytestmark = [
     pytest.mark.perf,
@@ -1275,7 +1275,7 @@ def alternatives_summary(results: Sequence[TargetResult]) -> dict[str, Any]:
                 refusals[dropped["reason"]] += 1
         for route in result.alternatives["routes"]:
             standings[f"route:{route['standing']}"] += 1
-            for step in route["retro_steps"]:
+            for step in route.get("steps", route.get("retro_steps", ())):
                 for option in (step["chosen"], *step["alternatives"]):
                     standings[option["standing"]] += 1
                     chosen = option["standing"] == "chosen"
@@ -1616,6 +1616,12 @@ class ForwardLibrary:
     """
     row_yields: tuple[float, ...] = ()
     """Per **forward** rule, its raw `typical_yield` before filtering by severity band."""
+    classifications: tuple[str, ...] = ()
+    """Per **forward** rule, its chemist-readable classification name."""
+    templates_by_retro: Mapping[int, tuple[ForwardTemplateInfo, ...]] = field(
+        default_factory=dict
+    )
+    """Retro rule id -> paired forward template metadata for synthesis reporting."""
 
     @property
     def paired_rules(self) -> int:
@@ -1636,6 +1642,7 @@ def load_forward_library(sources: Sequence[RuleSource]) -> ForwardLibrary:
     with FORWARD_TEMPLATES.open() as handle:
         rows = tuple(csv.DictReader(handle))
     codes = tuple(row["forward_code"] for row in rows)
+    classifications = tuple((row.get("classification") or "").strip() for row in rows)
     # A rule id is the *compiled* position -- the index into `sources` -- and not `source.row`,
     # which is where the rule sat in whichever table it came from.
     retro_ids = {
@@ -1732,6 +1739,19 @@ def load_forward_library(sources: Sequence[RuleSource]) -> ForwardLibrary:
         )
         if described:
             intended_centres[retro] = described
+    templates_by_retro: dict[int, tuple[ForwardTemplateInfo, ...]] = {
+        retro: tuple(
+            ForwardTemplateInfo(
+                code=codes[fwd_id],
+                classification=classifications[fwd_id],
+                smarts=smarts[fwd_id],
+                requires=tuple(sorted(requires[fwd_id])),
+                typical_yield=row_yield[fwd_id],
+            )
+            for fwd_id in forward_rules
+        )
+        for retro, forward_rules in describes.items()
+    }
     return ForwardLibrary(
         smarts=smarts,
         codes=codes,
@@ -1740,6 +1760,8 @@ def load_forward_library(sources: Sequence[RuleSource]) -> ForwardLibrary:
         severity=severity,
         efficiency=efficiency,
         row_yields=row_yield,
+        classifications=classifications,
+        templates_by_retro=templates_by_retro,
         arities=template_arities(smarts),
         declared=declared_molecularity(smarts),
         # `probes` and `scope` are unioned here and nowhere else. They mean different things and
@@ -2608,6 +2630,10 @@ class Arm:
     this run compiled, and a record read later needs the name.
     """
     rule_yields: Mapping[int, float] = field(default_factory=dict)
+    rule_names: Mapping[int, str] = field(default_factory=dict)
+    forward_templates: Mapping[int, tuple[ForwardTemplateInfo, ...]] = field(
+        default_factory=dict
+    )
     """Retro rule id -> its curated yield, for the report's per-rule base cost.
 
     On the arm for the same reason `forward_codes` is: it is in the arm's own rule numbering, and a
@@ -2987,6 +3013,12 @@ def metal_arm(
         ),
         forward_codes=() if forward is None else forward.codes,
         rule_yields={} if forward is None else forward.yields,
+        rule_names={
+            rule_id: name
+            for rule_id, source in enumerate(library.sources)
+            if (name := rule_display_name({"columns": source.columns})) is not None
+        },
+        forward_templates={} if forward is None else forward.templates_by_retro,
         stack_mols=metal_stack_mols,
         concat_mols=metal_concat_batches,
         key_of=short_ring_wl_keyer.from_smiles,
@@ -3153,6 +3185,12 @@ def cpu_arm(
         ),
         forward_codes=() if forward is None else forward.codes,
         rule_yields={} if forward is None else forward.yields,
+        rule_names={
+            rule_id: name
+            for rule_id, source in enumerate(library.sources)
+            if (name := rule_display_name({"columns": source.columns})) is not None
+        },
+        forward_templates={} if forward is None else forward.templates_by_retro,
         stack_mols=object_mol_array,
         concat_mols=concat_object_batches,
         key_of=short_ring_wl_keyer.from_smiles,
@@ -3779,6 +3817,12 @@ def rdkit_arm(
         ),
         forward_codes=() if forward is None else forward.codes,
         rule_yields={} if forward is None else forward.yields,
+        rule_names={
+            rule_id: name
+            for rule_id, source in enumerate(library.sources)
+            if (name := rule_display_name({"columns": source.columns})) is not None
+        },
+        forward_templates={} if forward is None else forward.templates_by_retro,
         stack_mols=object_mol_array,
         concat_mols=concat_object_batches,
         key_of=rdkit_smiles_keyer.from_smiles,
@@ -3907,12 +3951,11 @@ class TargetResult:
     heuristic pass, and none of the confounds that make two searches incomparable.
     """
     alternatives: dict[str, Any] | None = None
-    """The per-retro-step report: every other disconnection of every molecule on every route.
-
-    Carried on the result but written to its *own* file. It is an order of magnitude larger than
-    everything else here put together -- one entry per disconnection per molecule per route -- and
-    `targets.jsonl` is read with `jq` for timings and counts. See :func:`append_alternatives`.
-    """
+    """The per-step synthesis, mixture, and alternatives report, written to `alternatives.jsonl`."""
+    target_status: str = "solved"
+    """``solved``, ``unexplored``, or ``dead-end`` -- separates dead ends from open frontiers."""
+    target_exploration: dict[str, Any] | None = None
+    """Effort and open-leaf breakdown for unsolved targets."""
 
 
 def sweep_price(
@@ -3999,12 +4042,12 @@ def shape_comparison(
     fired = Counter(
         code
         for route in report.routes
-        for step in route.retro_steps
+        for step in route.steps
         for code in step.chosen.vetoes_fired
     )
     top = Counter(
         code
-        for step in (report.routes[0].retro_steps if report.routes else ())
+        for step in (report.routes[0].steps if report.routes else ())
         for code in step.chosen.vetoes_fired
     )
     return ranking_change(selected, unpriced, expansions, smarts) | {
@@ -4017,13 +4060,13 @@ def shape_comparison(
         # recommended steps a hand-written row objects to, so that is what is counted.
         "condemned_steps_on_the_top_route": sum(
             1
-            for step in (report.routes[0].retro_steps if report.routes else ())
+            for step in (report.routes[0].steps if report.routes else ())
             if step.chosen.vetoes_fired
         ),
         "condemned_steps_on_any_reported_route": sum(
             1
             for route in report.routes
-            for step in route.retro_steps
+            for step in route.steps
             if step.chosen.vetoes_fired
         ),
         "routes": len(selected.routes),
@@ -4596,6 +4639,9 @@ def run_target(
                 # report cites are kept on it, so a stored report stays about its own target.
                 veto_rationale=arm.veto_rationales,
                 rule_yield=arm.rule_yields,
+                rule_name=arm.rule_names,
+                forward_templates=arm.forward_templates,
+                max_depth=passes,
             )
         )
         # The report names its target as replay canonicalised it; the row the sweep was
@@ -4603,6 +4649,9 @@ def run_target(
         | {"input_smiles": smiles}
         if selected is not None
         else None
+    )
+    target_status, target_exploration = target_exploration_status(
+        target_sid, state, max_depth=passes
     )
     # This target's own share of two arm-side accumulators that grow across the whole sweep.
     mixtures = arm.mixture_reports[mixtures_before:]
@@ -4696,6 +4745,8 @@ def run_target(
             else None
         ),
         alternatives=alternatives,
+        target_status=target_status,
+        target_exploration=asdict(target_exploration),
         price_sweep=price_sweep,
         disputed_measurements=dict(sorted(expansions.disputed.items())) or None,
         validation=(
@@ -4837,27 +4888,6 @@ def append_record(path: Path, result: TargetResult, label: str) -> None:
         handle.write(json.dumps({"label": label} | row) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
-
-
-# How many targets per arm get their report rendered as Markdown beside the JSONL. The JSONL is
-# the artefact and holds every target; this is the readable copy, for a chemist or a judge, and a
-# 9,999-target sweep would otherwise write hundreds of megabytes of prose nobody opens.
-ALTERNATIVES_MARKDOWN_TARGETS = 20
-
-
-def append_alternatives_markdown(path: Path, result: TargetResult) -> None:
-    """The same report as prose, rendered from the JSON rather than from the live objects.
-
-    Through the file format on purpose: it is the one path that is exercised every run, so a report
-    that cannot be read back cannot quietly keep working here and fail for everyone else.
-    """
-    if result.alternatives is None:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    page = render_report_markdown(report_from_json(result.alternatives))
-    with path.open("a", encoding="utf-8") as handle:
-        handle.write(page + "\n\n---\n\n")
-        handle.flush()
 
 
 def append_alternatives(path: Path, result: TargetResult, label: str) -> None:
@@ -5340,10 +5370,6 @@ def test_bench_host_aostar(benchmark: Any) -> None:
                         append_alternatives(
                             run_dir / "alternatives.jsonl", result, label
                         )
-                        if index <= ALTERNATIVES_MARKDOWN_TARGETS:
-                            append_alternatives_markdown(
-                                run_dir / "alternatives.md", result
-                            )
         return tuple(results)
 
     results = benchmark.pedantic(

@@ -27,7 +27,7 @@
 	dataset-syntheseus-targets syntheseus-emolecules-inventory \
 	uspto42k-compat-templates paroutes-n1-d2-match-uspto42k route-templates \
 	raw68k-classified raw68k-curated raw68k-classified-download raw68k-classified-classify \
-	bench-route-pipeline chemdots-enamine-annotated
+	bench-route-pipeline route-report route-report-md route-report-pdf chemdots-enamine-annotated
 
 PYTEST := .venv/bin/pytest
 # Benchmarks are perf-marked and the default suite skips perf (pyproject addopts), so bench
@@ -37,7 +37,9 @@ PYTHON := .venv/bin/python
 VESMA_TEMPLATE_JOBS ?= -1
 VESMA_N_JOBS ?= -1
 BENCH_ENV := XDG_CACHE_HOME="$(PWD)/.profile-cache" UV_CACHE_DIR="$(PWD)/.uv-cache" VESMA_TEMPLATE_JOBS="$(VESMA_TEMPLATE_JOBS)" VESMA_N_JOBS="$(VESMA_N_JOBS)"
+QUARTO ?= $(shell command -v quarto 2>/dev/null || echo /usr/local/bin/quarto)
 QUARTO_HOME ?= $(PWD)/.quarto-home
+SMILES_LUA_FILTER := src/vertsy/quarto/smiles.lua
 
 # --------------------------------------------------------------------------- #
 # Vesma scaling benchmarks (pytest-benchmark)
@@ -548,22 +550,37 @@ GAPS_STAMP ?=
 bench-template-gaps:
 	$(BENCH_RUN_ENV) GAPS_BACKEND="$(GAPS_BACKEND)" GAPS_RULE_SET="$(GAPS_RULE_SET)" GAPS_STOCK="$(GAPS_STOCK)" GAPS_TARGETS_FILE="$(GAPS_TARGETS_FILE)" GAPS_EFFORTS="$(GAPS_EFFORTS)" GAPS_TARGET_LIMIT="$(GAPS_TARGET_LIMIT)" GAPS_TARGET_OFFSET="$(GAPS_TARGET_OFFSET)" GAPS_OUT_DIR="$(GAPS_OUT_DIR)" GAPS_STAMP="$(GAPS_STAMP)" $(BENCH_PYTEST) tests/vertsy/bench_template_gaps.py -q -s $(EXTRA_ARGS)
 
-# targets -> search -> replay -> PDF, from parameters alone. Computes the run directory once
-# and hands it to both stages, so the chain is one command and the directory name is never typed.
+# targets -> search -> replay -> report.md (Jinja) -> report.pdf (Quarto + SMILES Lua filter).
+# Computes the run directory once and hands it to all stages so the chain is one command.
 #
 #   make bench-route-pipeline \
 #     AOSTAR_HOST_TARGETS_FILE=~/targets.smi \
 #     AOSTAR_HOST_RULE_SET=raw68k-curated,hartenfeller \
 #     AOSTAR_HOST_STOCK=enamine
 #
-# Both stages are still separate pytest modules, so a finished run can be re-rendered without
-# re-searching: point HOST_ROUTE_RUN_DIR at it and run bench_route_reports alone.
+# A finished run can be re-rendered without re-searching:
+#   make route-report HOST_ROUTE_RUN_DIR=output/benchmarks/aostar/host/<run>
+# Or Markdown only (no Quarto required):
+#   make route-report-md HOST_ROUTE_RUN_DIR=output/benchmarks/aostar/host/<run>
 # Into output/, not the default docs/paper/benchmarks: this target's artifacts are a working
 # run -- a multi-megabyte PDF, route archives, a JSONL of every record -- where that directory
 # holds the small committed numbers a paper cites. /output/ is gitignored.
+AOSTAR_HOST_VETOES ?=
+AOSTAR_HOST_PRICE ?=
+
+route-report-md:
+	@test -n "$(HOST_ROUTE_RUN_DIR)" || { echo "Set HOST_ROUTE_RUN_DIR=<run-dir>" >&2; exit 1; }
+	$(BENCH_RUN_ENV) HOST_ROUTE_RUN_DIR="$(HOST_ROUTE_RUN_DIR)" $(BENCH_PYTEST) tests/vertsy/bench_route_reports.py::test_saved_host_route_reports -q -s
+
+route-report-pdf:
+	@test -n "$(HOST_ROUTE_RUN_DIR)" || { echo "Set HOST_ROUTE_RUN_DIR=<run-dir>" >&2; exit 1; }
+	HOME="$(QUARTO_HOME)" QUARTO_PYTHON="$(PWD)/$(PYTHON)" $(QUARTO) render "$(HOST_ROUTE_RUN_DIR)/report.md" --to typst --lua-filter "$(PWD)/$(SMILES_LUA_FILTER)"
+
+route-report: route-report-md route-report-pdf
+
 bench-route-pipeline: BENCH_DIR = output/benchmarks
 bench-route-pipeline: tests/data/external/paroutes/processed/raw68k-templates.tsv.gz
-	stamp=$$(date -u +%Y%m%d-%H%M%S); run="$(BENCH_DIR)/aostar/host/$(BENCH_HOST)__$$stamp"; mkdir -p "$$run" && $(BENCH_RUN_ENV) BENCH_ROUNDS=1 AOSTAR_HOST_RUN_DIR="$$run" AOSTAR_HOST_BACKENDS="$(AOSTAR_HOST_BACKENDS)" AOSTAR_HOST_RULE_SET="$(AOSTAR_HOST_RULE_SET)" AOSTAR_HOST_EXTRA_TEMPLATES="$(AOSTAR_HOST_EXTRA_TEMPLATES)" AOSTAR_HOST_STOCK="$(AOSTAR_HOST_STOCK)" AOSTAR_HOST_STOCK_LIMIT="$(AOSTAR_HOST_STOCK_LIMIT)" AOSTAR_HOST_TARGETS_FILE="$(AOSTAR_HOST_TARGETS_FILE)" AOSTAR_HOST_TARGET_LIMIT="$(AOSTAR_HOST_TARGET_LIMIT)" AOSTAR_HOST_TARGET_OFFSET="$(AOSTAR_HOST_TARGET_OFFSET)" AOSTAR_HOST_EFFORTS="$(AOSTAR_HOST_EFFORTS)" AOSTAR_HOST_HEURISTIC="$(AOSTAR_HOST_HEURISTIC)" AOSTAR_HOST_SCAN="$(AOSTAR_HOST_SCAN)" AOSTAR_HOST_WEIGHT="$(AOSTAR_HOST_WEIGHT)" AOSTAR_HOST_JOBS="$(AOSTAR_HOST_JOBS)" AOSTAR_HOST_PREPROCESS="$(AOSTAR_HOST_PREPROCESS)" AOSTAR_HOST_ROUTE_CAP="$(AOSTAR_HOST_ROUTE_CAP)" AOSTAR_HOST_REPLAY_CAP="$(AOSTAR_HOST_REPLAY_CAP)" $(BENCH_PYTEST) tests/vertsy/bench_host_aostar.py -q -s $(EXTRA_ARGS) && echo "Generating report PDF" && $(BENCH_RUN_ENV) HOST_ROUTE_RUN_DIR="$$run" $(BENCH_PYTEST) tests/vertsy/bench_route_reports.py::test_saved_host_route_reports -q -s && echo "report: $$run/report.pdf"
+	stamp=$$(date -u +%Y%m%d-%H%M%S); run="$(BENCH_DIR)/aostar/host/$(BENCH_HOST)__$$stamp"; mkdir -p "$$run" && $(BENCH_RUN_ENV) BENCH_ROUNDS=1 AOSTAR_HOST_RUN_DIR="$$run" AOSTAR_HOST_BACKENDS="$(AOSTAR_HOST_BACKENDS)" AOSTAR_HOST_RULE_SET="$(AOSTAR_HOST_RULE_SET)" AOSTAR_HOST_EXTRA_TEMPLATES="$(AOSTAR_HOST_EXTRA_TEMPLATES)" AOSTAR_HOST_STOCK="$(AOSTAR_HOST_STOCK)" AOSTAR_HOST_STOCK_LIMIT="$(AOSTAR_HOST_STOCK_LIMIT)" AOSTAR_HOST_TARGETS_FILE="$(AOSTAR_HOST_TARGETS_FILE)" AOSTAR_HOST_TARGET_LIMIT="$(AOSTAR_HOST_TARGET_LIMIT)" AOSTAR_HOST_TARGET_OFFSET="$(AOSTAR_HOST_TARGET_OFFSET)" AOSTAR_HOST_EFFORTS="$(AOSTAR_HOST_EFFORTS)" AOSTAR_HOST_HEURISTIC="$(AOSTAR_HOST_HEURISTIC)" AOSTAR_HOST_SCAN="$(AOSTAR_HOST_SCAN)" AOSTAR_HOST_WEIGHT="$(AOSTAR_HOST_WEIGHT)" AOSTAR_HOST_JOBS="$(AOSTAR_HOST_JOBS)" AOSTAR_HOST_FORWARD="$(AOSTAR_HOST_FORWARD)" AOSTAR_HOST_PENALTY_SITES="$(AOSTAR_HOST_PENALTY_SITES)" AOSTAR_HOST_PENALTY_COMPETITORS="$(AOSTAR_HOST_PENALTY_COMPETITORS)" AOSTAR_HOST_PENALTY_SILENT_SITES="$(AOSTAR_HOST_PENALTY_SILENT_SITES)" AOSTAR_HOST_VETOES="$(AOSTAR_HOST_VETOES)" AOSTAR_HOST_PRICE="$(AOSTAR_HOST_PRICE)" AOSTAR_HOST_PREPROCESS="$(AOSTAR_HOST_PREPROCESS)" AOSTAR_HOST_ROUTE_CAP="$(AOSTAR_HOST_ROUTE_CAP)" AOSTAR_HOST_REPLAY_CAP="$(AOSTAR_HOST_REPLAY_CAP)" $(BENCH_PYTEST) tests/vertsy/bench_host_aostar.py -q -s $(EXTRA_ARGS) && echo "Generating report Markdown" && $(BENCH_RUN_ENV) HOST_ROUTE_RUN_DIR="$$run" $(BENCH_PYTEST) tests/vertsy/bench_route_reports.py::test_saved_host_route_reports -q -s && echo "Rendering report PDF with Quarto" && HOME="$(QUARTO_HOME)" QUARTO_PYTHON="$(PWD)/$(PYTHON)" $(QUARTO) render "$$run/report.md" --to typst --lua-filter "$(PWD)/$(SMILES_LUA_FILTER)" && echo "report: $$run/report.md and $$run/report.pdf"
 
 # Off by default: `vertsy.preprocess` needs the optional rdkit extra, and most targets need
 # nothing done to them. Set to 1 to flag duplicates and run the free-base probe.
