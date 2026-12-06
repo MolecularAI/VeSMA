@@ -10,21 +10,21 @@ MC 4,[C:1](=[O])-[NH2;D1:2]>>([C:1]#[N:2]).(O),Primary amide by nitrile hydrolys
 MC 5,[CH2:1](-[#6:3])-[OH:2]>>([CH:1](-[#6:3])=[O:2]).([BH4-]).(O),Primary alcohol by aldehyde reduction (borohydride; scope is aldehyde and ketone)
 MC 6,[CH1:1](-[#6:3])(-[#6:4])-[OH:2]>>([C:1](-[#6:3])(-[#6:4])=[O:2]).([BH4-]).(O),Secondary alcohol by ketone reduction (borohydride; scope is aldehyde and ketone)
 MC 7,[n:1]1:[c:2]:[n:3]:[c:4]:[c:5]:[c:6]:1>>[N:1]-[C:2]=[N:3].[C:4](=O)-[C:5]-[C:6]=O,"Pyrimidine from an amidine and a 1,3-dicarbonyl"
-MC 8a,[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>([C:1](=O)-[NH:2]-[#6:3]).([CX4:4]-[Cl]),Amide N-alkylation (Cl)
+MC 8a,"[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>([C:1](=O)-[NH:2]-[#6:3]).([CX4:4]-[Cl])",Amide N-alkylation (Cl)
 MC 9a,[c:1]-!@[Cl]>>[c:1]-[NH2],"Aryl halide from an aniline, Sandmeyer (Cl)"
 MC 12a,[c:1]-!@[O:2]-[#6:3]>>[c:1]-[Cl].[O:2]-[#6:3],Aryl ether by Buchwald C-O coupling (Cl)
 MC 13a,[c:1]-!@[n:2]>>[c:1]-[Cl].[nH:2],N-arylation of an azole (Cl)
-MC 14a,[S:1](=O)(=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>[S:1](=O)(=O)-[NH:2]-[#6:3].[CX4:4]-[Cl],Sulfonamide N-alkylation (Cl)
-MC 8b,[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>([C:1](=O)-[NH:2]-[#6:3]).([CX4:4]-[Br]),Amide N-alkylation (Br)
+MC 14a,"[S:1](=O)(=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>[S:1](=O)(=O)-[NH:2]-[#6:3].[CX4:4]-[Cl]",Sulfonamide N-alkylation (Cl)
+MC 8b,"[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>([C:1](=O)-[NH:2]-[#6:3]).([CX4:4]-[Br])",Amide N-alkylation (Br)
 MC 9b,[c:1]-!@[Br]>>[c:1]-[NH2],"Aryl halide from an aniline, Sandmeyer (Br)"
 MC 12b,[c:1]-!@[O:2]-[#6:3]>>[c:1]-[Br].[O:2]-[#6:3],Aryl ether by Buchwald C-O coupling (Br)
 MC 13b,[c:1]-!@[n:2]>>[c:1]-[Br].[nH:2],N-arylation of an azole (Br)
-MC 14b,[S:1](=O)(=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>[S:1](=O)(=O)-[NH:2]-[#6:3].[CX4:4]-[Br],Sulfonamide N-alkylation (Br)
-MC 8c,[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>([C:1](=O)-[NH:2]-[#6:3]).([CX4:4]-[I]),Amide N-alkylation (I)
+MC 14b,"[S:1](=O)(=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>[S:1](=O)(=O)-[NH:2]-[#6:3].[CX4:4]-[Br]",Sulfonamide N-alkylation (Br)
+MC 8c,"[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>([C:1](=O)-[NH:2]-[#6:3]).([CX4:4]-[I])",Amide N-alkylation (I)
 MC 9c,[c:1]-!@[I]>>[c:1]-[NH2],"Aryl halide from an aniline, Sandmeyer (I)"
 MC 12c,[c:1]-!@[O:2]-[#6:3]>>[c:1]-[I].[O:2]-[#6:3],Aryl ether by Buchwald C-O coupling (I)
 MC 13c,[c:1]-!@[n:2]>>[c:1]-[I].[nH:2],N-arylation of an azole (I)
-MC 14c,[S:1](=O)(=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>[S:1](=O)(=O)-[NH:2]-[#6:3].[CX4:4]-[I],Sulfonamide N-alkylation (I)
+MC 14c,"[S:1](=O)(=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>[S:1](=O)(=O)-[NH:2]-[#6:3].[CX4:4]-[I]",Sulfonamide N-alkylation (I)
 MC 10,[c:1]-!@[F]>>[c:1]-[NH2],"Aryl fluoride from an aniline, Balz-Schiemann"
 MC 11,[c:1]-!@[C]#[N]>>([c:1]-[NH2]).(N#C[Cu]),"Aryl nitrile from an aniline, Sandmeyer"
 MC 15,[c:1]-!@[C:2](=[O:3])-[#6:4]>>[c:1].[C:2](=[O:3])(-[Cl])-[#6:4],Aryl ketone by Friedel-Crafts acylation
@@ -64,15 +64,15 @@ MC 37b,[c:1]-!@[CH1]=[O]>>([c:1]-[Br]).([C-]#[O+]),Aryl aldehyde by formylation 
 MC 37c,[c:1]-!@[CH1]=[O]>>([c:1]-[I]).([C-]#[O+]),Aryl aldehyde by formylation of an aryl halide (I)
 MC 38,[#6:3]-[CH1:1]=[O:2]>>([#6:3]-[CH2:1]-[OH:2]).([O-]Cl),Aldehyde by oxidation of a primary alcohol
 MC 39,[#6:3]-[C:1](=[O:2])-[#6:4]>>([#6:3]-[CH1:1](-[OH:2])-[#6:4]).([O-]Cl),Ketone by oxidation of a secondary alcohol
-MC 27a,[c:2]:[n;H0;D3:1](:[c:3])-[CX4:4]>>[c:2]:[nH;D2:1]:[c:3].[CX4:4]-[Cl],N-alkylation of an azole whose nitrogen sits between two carbons (Cl)
-MC 27b,[c:2]:[n;H0;D3:1](:[c:3])-[CX4:4]>>[c:2]:[nH;D2:1]:[c:3].[CX4:4]-[Br],N-alkylation of an azole whose nitrogen sits between two carbons (Br)
-MC 27c,[c:2]:[n;H0;D3:1](:[c:3])-[CX4:4]>>[c:2]:[nH;D2:1]:[c:3].[CX4:4]-[I],N-alkylation of an azole whose nitrogen sits between two carbons (I)
-MC 27d,[c:2]:[n;H0;D3:1](:[n:3])-[CX4:4]>>[c:2]:[nH;D2:1]:[n:3].[CX4:4]-[Cl],N-alkylation of an azole whose nitrogen sits between a carbon and a nitrogen (Cl)
-MC 27e,[c:2]:[n;H0;D3:1](:[n:3])-[CX4:4]>>[c:2]:[nH;D2:1]:[n:3].[CX4:4]-[Br],N-alkylation of an azole whose nitrogen sits between a carbon and a nitrogen (Br)
-MC 27f,[c:2]:[n;H0;D3:1](:[n:3])-[CX4:4]>>[c:2]:[nH;D2:1]:[n:3].[CX4:4]-[I],N-alkylation of an azole whose nitrogen sits between a carbon and a nitrogen (I)
-MC 27g,[n:2]:[n;H0;D3:1](:[n:3])-[CX4:4]>>[n:2]:[nH;D2:1]:[n:3].[CX4:4]-[Cl],N-alkylation of an azole whose nitrogen sits between two nitrogens (Cl)
-MC 27h,[n:2]:[n;H0;D3:1](:[n:3])-[CX4:4]>>[n:2]:[nH;D2:1]:[n:3].[CX4:4]-[Br],N-alkylation of an azole whose nitrogen sits between two nitrogens (Br)
-MC 27i,[n:2]:[n;H0;D3:1](:[n:3])-[CX4:4]>>[n:2]:[nH;D2:1]:[n:3].[CX4:4]-[I],N-alkylation of an azole whose nitrogen sits between two nitrogens (I)
+MC 27a,"[c:2]:[n;H0;D3:1](:[c:3])-[CX4;H1,H2,H3:4]>>[c:2]:[nH;D2:1]:[c:3].[CX4:4]-[Cl]",N-alkylation of an azole whose nitrogen sits between two carbons (Cl)
+MC 27b,"[c:2]:[n;H0;D3:1](:[c:3])-[CX4;H1,H2,H3:4]>>[c:2]:[nH;D2:1]:[c:3].[CX4:4]-[Br]",N-alkylation of an azole whose nitrogen sits between two carbons (Br)
+MC 27c,"[c:2]:[n;H0;D3:1](:[c:3])-[CX4;H1,H2,H3:4]>>[c:2]:[nH;D2:1]:[c:3].[CX4:4]-[I]",N-alkylation of an azole whose nitrogen sits between two carbons (I)
+MC 27d,"[c:2]:[n;H0;D3:1](:[n:3])-[CX4;H1,H2,H3:4]>>[c:2]:[nH;D2:1]:[n:3].[CX4:4]-[Cl]",N-alkylation of an azole whose nitrogen sits between a carbon and a nitrogen (Cl)
+MC 27e,"[c:2]:[n;H0;D3:1](:[n:3])-[CX4;H1,H2,H3:4]>>[c:2]:[nH;D2:1]:[n:3].[CX4:4]-[Br]",N-alkylation of an azole whose nitrogen sits between a carbon and a nitrogen (Br)
+MC 27f,"[c:2]:[n;H0;D3:1](:[n:3])-[CX4;H1,H2,H3:4]>>[c:2]:[nH;D2:1]:[n:3].[CX4:4]-[I]",N-alkylation of an azole whose nitrogen sits between a carbon and a nitrogen (I)
+MC 27g,"[n:2]:[n;H0;D3:1](:[n:3])-[CX4;H1,H2,H3:4]>>[n:2]:[nH;D2:1]:[n:3].[CX4:4]-[Cl]",N-alkylation of an azole whose nitrogen sits between two nitrogens (Cl)
+MC 27h,"[n:2]:[n;H0;D3:1](:[n:3])-[CX4;H1,H2,H3:4]>>[n:2]:[nH;D2:1]:[n:3].[CX4:4]-[Br]",N-alkylation of an azole whose nitrogen sits between two nitrogens (Br)
+MC 27i,"[n:2]:[n;H0;D3:1](:[n:3])-[CX4;H1,H2,H3:4]>>[n:2]:[nH;D2:1]:[n:3].[CX4:4]-[I]",N-alkylation of an azole whose nitrogen sits between two nitrogens (I)
 MC 40a,[OH]-[c:2]1:[cH:3]:[c:4]2:[c:6]:[c:7]:[c:8]:[c:9]:[c:5]:2:[nH:1]:1>>[NH2;D1:1]-[c:5]1:[c:9]:[c:8]:[c:7]:[c:6]:[c:4]:1-[CH2:3]-[C:2](=[O])-[OH],"Oxindole by cyclisation of a 2-aminoaryl acetic acid, benzo-fused"
 MC 40b,[OH]-[c:2]1:[cH:3]:[c:4]2:[n:6]:[c:7]:[c:8]:[c:9]:[c:5]:2:[nH:1]:1>>[NH2;D1:1]-[c:5]1:[c:9]:[c:8]:[c:7]:[n:6]:[c:4]:1-[CH2:3]-[C:2](=[O])-[OH],"Oxindole by cyclisation of a 2-aminoaryl acetic acid, aza at C4"
 MC 40c,[OH]-[c:2]1:[cH:3]:[c:4]2:[c:6]:[n:7]:[c:8]:[c:9]:[c:5]:2:[nH:1]:1>>[NH2;D1:1]-[c:5]1:[c:9]:[c:8]:[n:7]:[c:6]:[c:4]:1-[CH2:3]-[C:2](=[O])-[OH],"Oxindole by cyclisation of a 2-aminoaryl acetic acid, aza at C5"
@@ -87,12 +87,12 @@ MC 43b,[C:1](=[O:2])-[OH]>>([C:1](=[O:2])-[O]-[CH2][CH3]).(O),Carboxylic acid by
 MC 43c,[C:1](=[O:2])-[OH]>>[C:1](=[O:2])-[O]-[C]([CH3])([CH3])[CH3],Carboxylic acid by cleavage of its tert-butyl ester
 MC 44,[c:1]-[OH]>>([c:1]-[O]-[CH3]).(O),Phenol by demethylation of an aryl methyl ether
 MC 45,[#6:1]-[NH2;D1]>>([#6:1]-[N]=[N+]=[N-]).(c1ccc(P(c2ccccc2)c2ccccc2)cc1).(O),Primary amine by Staudinger reduction of an azide
-MC 46a,[#6:1]-[N]=[N+]=[N-]>>([#6:1]-[Cl]).([N-]=[N+]=[N-]),Alkyl azide by displacement of a chloride
-MC 46b,[#6:1]-[N]=[N+]=[N-]>>([#6:1]-[Br]).([N-]=[N+]=[N-]),Alkyl azide by displacement of a bromide
-MC 46c,[#6:1]-[N]=[N+]=[N-]>>([#6:1]-[I]).([N-]=[N+]=[N-]),Alkyl azide by displacement of an iodide
-MC 47a,[CX4:1]-[C]#[N]>>([CX4:1]-[Cl]).([C-]#N),Alkyl nitrile by cyanide displacement of a chloride
-MC 47b,[CX4:1]-[C]#[N]>>([CX4:1]-[Br]).([C-]#N),Alkyl nitrile by cyanide displacement of a bromide
-MC 47c,[CX4:1]-[C]#[N]>>([CX4:1]-[I]).([C-]#N),Alkyl nitrile by cyanide displacement of an iodide
+MC 46a,"[CX4;H1,H2,H3:1]-[N]=[N+]=[N-]>>([CX4:1]-[Cl]).([N-]=[N+]=[N-])",Alkyl azide by displacement of a chloride
+MC 46b,"[CX4;H1,H2,H3:1]-[N]=[N+]=[N-]>>([CX4:1]-[Br]).([N-]=[N+]=[N-])",Alkyl azide by displacement of a bromide
+MC 46c,"[CX4;H1,H2,H3:1]-[N]=[N+]=[N-]>>([CX4:1]-[I]).([N-]=[N+]=[N-])",Alkyl azide by displacement of an iodide
+MC 47a,"[CX4;H1,H2,H3:1]-[C]#[N]>>([CX4:1]-[Cl]).([C-]#N)",Alkyl nitrile by cyanide displacement of a chloride
+MC 47b,"[CX4;H1,H2,H3:1]-[C]#[N]>>([CX4:1]-[Br]).([C-]#N)",Alkyl nitrile by cyanide displacement of a bromide
+MC 47c,"[CX4;H1,H2,H3:1]-[C]#[N]>>([CX4:1]-[I]).([C-]#N)",Alkyl nitrile by cyanide displacement of an iodide
 MC 48,[C:1](-[NH2;D1])=[NH]>>([C:1]#[N]).(N),Amidine from a nitrile
 MC 49,[C:1](-[NH2;D1])=[N]-[OH]>>([C:1]#[N]).(NO),Amidoxime from a nitrile and hydroxylamine
 MC 50,[C:1]=[N]-[OH]>>[C:1]=[O],Oxime from a ketone or aldehyde
@@ -160,9 +160,9 @@ FGI 7c,[CH1:1](-[O:2])(-[C:3])-[I]>>[CH1:1](-[O:2])(-[C:3])-[OH],Glycosyl or alp
 MC 71,[#6:2]-[C:1](=[O])-[OH]>>([#6:2]-[C:1]#[N]).(O).(O),Carboxylic acid by hydrolysis of a nitrile
 MC 72,[#6:1]-[n;H0:2]1:[n:3]:[n:4]:[c:5](-[#6:6]):[c;H1:7]:1>>[#6:1]-[N;H0;+0:2]=[N;H0;+1:3]=[N;H0;-1:4].[C:5](-[#6:6])#[C;H1:7],"1,4-triazole by CuAAC of an organic azide and a terminal alkyne"
 MC 73a,[#6:1]-[O:2]-[S:3](=[O:4])(=[O:5])-[*:6]>>[#6:1]-[OH:2].[Cl]-[S:3](=[O:4])(=[O:5])-[*:6],"Sulfonate ester from an alcohol, any sulfonyl group (Ms, Ts, Tf)"
-MC 74a,[#6:1]-[N]=[N+]=[N-]>>([#6:1]-[O]-[S](=[O])(=[O])-[CH3]).([N-]=[N+]=[N-]),Alkyl azide by displacement of a mesylate
-MC 74b,[#6:1]-[N]=[N+]=[N-]>>([#6:1]-[O]-[S](=[O])(=[O])-[c]1[cH][cH][c](-[CH3])[cH][cH]1).([N-]=[N+]=[N-]),Alkyl azide by displacement of a tosylate
-MC 74c,[#6:1]-[N]=[N+]=[N-]>>([#6:1]-[O]-[S](=[O])(=[O])-[C](-[F])(-[F])-[F]).([N-]=[N+]=[N-]),Alkyl azide by displacement of a triflate
+MC 74a,"[CX4;H1,H2,H3:1]-[N]=[N+]=[N-]>>([CX4:1]-[O]-[S](=[O])(=[O])-[CH3]).([N-]=[N+]=[N-])",Alkyl azide by displacement of a mesylate
+MC 74b,"[CX4;H1,H2,H3:1]-[N]=[N+]=[N-]>>([CX4:1]-[O]-[S](=[O])(=[O])-[c]1[cH][cH][c](-[CH3])[cH][cH]1).([N-]=[N+]=[N-])",Alkyl azide by displacement of a tosylate
+MC 74c,"[CX4;H1,H2,H3:1]-[N]=[N+]=[N-]>>([CX4:1]-[O]-[S](=[O])(=[O])-[C](-[F])(-[F])-[F]).([N-]=[N+]=[N-])",Alkyl azide by displacement of a triflate
 MC 75,[C:1](=[O:2])-!@[O:3]-[#6:4]>>[C:1](=[O:2])-[OH].[OH:3]-[#6:4],Ester from a carboxylic acid and an alcohol
 Mac 1,"[C:1]=@[C:2]-@[#6,#7,#8:3]-@[#6,#7,#8:4]-@[#6,#7,#8:5]>>([C:1]=[CH2].[C:2](=[CH2])-[*:3]-[*:4]-[*:5])",Ring-closing metathesis (five-membered ring and larger)
 Mac 2,"[C:1]#@[C:2]-@[#6,#7,#8:3]-@[#6,#7,#8:4]-@[#6,#7,#8:5]-@[#6,#7,#8:6]-@[#6,#7,#8:7]-@[#6,#7,#8:8]>>([C:1]#[C]-[CH3].[C:2](#[C]-[CH3])-[*:3]-[*:4]-[*:5]-[*:6]-[*:7]-[*:8])",Ring-closing alkyne metathesis (eight-membered ring and larger)
@@ -232,9 +232,9 @@ MC 99,[C:4]-[CH2:1]-[N:3](-[C:7])-[C:5]>>([C:4]-[CH:1]=O.[NH:3](-[C:7])-[C:5]).(
 MC 100a,[CH2:4]-[O:3]-[CX4:2]>>([C:4]-[Cl].[O:3]-[C:2]),Intramolecular Williamson etherification closing a cyclic ether (Cl)
 MC 100b,[CH2:4]-[O:3]-[CX4:2]>>([C:4]-[Br].[O:3]-[C:2]),Intramolecular Williamson etherification closing a cyclic ether (Br)
 MC 100c,[CH2:4]-[O:3]-[CX4:2]>>([C:4]-[I].[O:3]-[C:2]),Intramolecular Williamson etherification closing a cyclic ether (I)
-MC 101a,[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>([C:1](=O)-[NH:2]-[#6:3].[CX4:4]-[Cl]),Intramolecular amide N-alkylation closing a lactam (Cl)
-MC 101b,[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>([C:1](=O)-[NH:2]-[#6:3].[CX4:4]-[Br]),Intramolecular amide N-alkylation closing a lactam (Br)
-MC 101c,[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4:4]>>([C:1](=O)-[NH:2]-[#6:3].[CX4:4]-[I]),Intramolecular amide N-alkylation closing a lactam (I)
+MC 101a,"[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>([C:1](=O)-[NH:2]-[#6:3].[CX4:4]-[Cl])",Intramolecular amide N-alkylation closing a lactam (Cl)
+MC 101b,"[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>([C:1](=O)-[NH:2]-[#6:3].[CX4:4]-[Br])",Intramolecular amide N-alkylation closing a lactam (Br)
+MC 101c,"[C:1](=O)-[N;H0;D3:2](-[#6:3])-[CX4;H1,H2,H3:4]>>([C:1](=O)-[NH:2]-[#6:3].[CX4:4]-[I])",Intramolecular amide N-alkylation closing a lactam (I)
 MC 102,[C:1](=O)-[N:2]-[#6:3]>>([C:1](=O)[Cl].[N:2]-[#6:3]),Lactam by intramolecular Schotten-Baumann amide formation
 MC 103,[#6:4]-[CH2;D2:1]-[N;H0;D3:3](-[CX4:5])-[CX4:6]>>([#6:4]-[CH1:1]=[O].[N;H1;D2:3](-[CX4:5])-[CX4:6]).([BH4-]).(O),Cyclic tertiary amine by intramolecular reductive amination of an aldehyde
 MC 104,[C:1](=[O:2])-@[O:3]-[#6:4]>>([C:1](=[O:2])-[OH].[OH:3]-[#6:4]),Lactone by intramolecular esterification of a hydroxy acid

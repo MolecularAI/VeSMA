@@ -1960,3 +1960,32 @@ def test_ganaplacide_templates_and_imidazole_overgeneralisation_fixes() -> None:
     }
     assert len(bn_outs) == 1
     assert len(boc_outs) == 2
+
+
+def test_sn2_templates_refuse_tertiary_and_aryl_electrophiles() -> None:
+    """SN2 displacement templates require a methyl, primary, or secondary sp3 electrophile.
+
+    Tertiary alkyl halides undergo elimination rather than SN2, and unactivated aryl halides
+    cannot undergo SN2 azide displacement.
+    """
+    # Tertiary carbons are refused across amide, sulfonamide, azole, azide, cyanide, and lactam SN2.
+    assert not precursors("MC 8a", "CC(=O)N(c1ccccc1)C(C)(C)C")
+    assert not precursors("MC 14a", "CS(=O)(=O)N(c1ccccc1)C(C)(C)C")
+    assert not precursors("MC 27a", "CC(C)(C)n1ccnc1")
+    assert not precursors("MC 46a", "CC(C)(C)N=[N+]=[N-]")
+    assert not precursors("MC 47a", "CC(C)(C)C#N")
+    assert not precursors("MC 74a", "CC(C)(C)N=[N+]=[N-]")
+    assert not precursors("MC 101a", "O=C1CCC(C)(C)N1c1ccccc1")
+
+    # Unactivated aryl azides are refused on alkyl-azide SN2 displacement rules.
+    assert not precursors("MC 46a", "[N-]=[N+]=Nc1ccccc1")
+    assert not precursors("MC 74a", "[N-]=[N+]=Nc1ccccc1")
+
+    # Methyl, primary, and secondary electrophiles continue to match cleanly.
+    assert precursors("MC 8a", "CC(=O)N(c1ccccc1)C(C)C")
+    assert precursors("MC 14a", "CS(=O)(=O)N(c1ccccc1)CC")
+    assert precursors("MC 27a", "CC(C)n1ccnc1")
+    assert precursors("MC 46a", "CC(C)N=[N+]=[N-]")
+    assert precursors("MC 47a", "CC(C)C#N")
+    assert precursors("MC 74a", "CC(C)N=[N+]=[N-]")
+    assert precursors("MC 101a", "O=C1CCCN1c1ccccc1")
