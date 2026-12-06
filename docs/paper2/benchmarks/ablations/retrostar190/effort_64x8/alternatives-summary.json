@@ -1,0 +1,14 @@
+{
+  "targets": 148,
+  "standings": {
+    "unsolved": 75893,
+    "tie": 43574,
+    "chosen": 3600,
+    "route:diverse": 592,
+    "route:best": 148
+  },
+  "vetoes_fired": {},
+  "vetoes_fired_on_a_chosen_step": {},
+  "refused_at_validation": {},
+  "believed_clean": {}
+}
