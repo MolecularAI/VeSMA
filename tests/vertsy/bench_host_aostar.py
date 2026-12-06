@@ -253,6 +253,11 @@ STOCK_FILES = {
 }
 TEMPLATE_FILES = {
     "used14k": PAROUTES / "used14k-reactions.tsv.gz",
+    "uspto42k": EXTERNAL
+    / "remix"
+    / "uspto42k-compat"
+    / "processed"
+    / "uspto42k-compat.csv.gz",
     "raw68k": PAROUTES / "raw68k-templates.tsv.gz",
     "hartenfeller": TEMPLATES / "templates-hartenfeller.csv",
     # raw68k filtered to the templates two independent reaction classifiers agree on: 42,737

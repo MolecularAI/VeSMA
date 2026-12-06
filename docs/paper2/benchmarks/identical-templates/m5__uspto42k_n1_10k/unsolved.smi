@@ -1,0 +1,17 @@
+Cc1cccc(-c2sc(C)nc2C(=O)N2C[C@@H]3CC(C)C[C@@H]3[C@H]2CNC(=O)c2cccc(C(F)(F)F)n2)c1
+Cc1cc(OCCC(=O)NCc2ccccc2)cc(C)c1[SiH](C(C)C)C(C)C
+COc1ccccc1-c1nc(OC)c2c(n1)[C@@]1(c3ccccc3)Cc3cnoc3[C@@H](C)[C@@H]1CC2
+COCCc1nc2c[n+]([O-])c3cc(OCc4ccccc4)ccc3c2n1CCCCNC(=O)OC(C)(C)C
+CC(C)(C)OC(=O)NCCOc1ccc2c(c1)C(Cc1ccc(Cl)c(Cl)c1)C(N1CCCC1)CC2
+Cc1cc(Oc2ccc(C3CCCN4CCS(=O)(=O)N=C34)cc2)ccc1F
+COC[C@H](C)N(Cc1ccc(-c2cc3nccc(Oc4ccc(NC(=O)NC5CC5)cc4F)c3s2)nc1)C(C)=O
+COc1ccccc1CC(=O)Nn1nc(N2CCOCC2)c2ccccc2c1=O
+CC(C)(C)[Si](C)(C)Oc1cc(C#N)ccc1N=C=Nc1ccccc1Br
+COc1ccc2cc(C3CCCN4CCS(=O)(=O)N=C34)ccc2c1
+O=C1Nc2cnc(N3CCN(c4ncccn4)CC3)nc2S/C1=C/c1ccc([N+](=O)[O-])cc1
+[C-]#[N+]C(c1c(F)cccc1F)S(=O)(=O)c1ccc(C)cc1
+C[C@@H]1CCCC[C@@H]1n1c(=O)n(Cc2ccc(C#N)cc2)c2cnc3[nH]ccc3c21
+CC(C)(C)[Si](C)(C)N1CCN(CCC#N)CC1
+COC1=C(OC)C(=O)C(CCCCCCCCCCCCCCCCCCCCCC(=O)O)=C(C)C1=O
+Cc1cccc(-c2nsc(C(=O)O)c2C(=O)O)c1
+COc1cc(NC(NC(C)C(C)(C)C)=C(C#N)S(C)(=O)=O)cc(OC)c1

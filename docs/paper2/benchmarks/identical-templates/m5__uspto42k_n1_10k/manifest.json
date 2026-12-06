@@ -1,0 +1,106 @@
+{
+  "experiment": "template-gaps-ladder",
+  "backend": "metal",
+  "rule_sets": [
+    "uspto42k"
+  ],
+  "rule_set_contributions": {
+    "uspto42k": 42513
+  },
+  "template_count_compiled": 42513,
+  "stock": [
+    "n1"
+  ],
+  "stock_rows": 13432,
+  "tiers": [
+    {
+      "width": 8,
+      "passes": 8,
+      "width_schedule": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "width": 16,
+      "passes": 16,
+      "width_schedule": [
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "width": 64,
+      "passes": 16,
+      "width_schedule": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ]
+    }
+  ],
+  "target_count": 10000,
+  "targets_file": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/paroutes/processed/n1-targets.smi.gz",
+  "stop_when_solved": true,
+  "route_extraction": false,
+  "forward_probe": false,
+  "greedy_step": 0.001,
+  "relaxed_step": 1.0,
+  "inputs": {
+    "stock": [
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/paroutes/processed/n1-stock.smi.gz",
+        "exists": true,
+        "bytes": 109311,
+        "sha256": "58655653b4a602606c75cf55e231fbf9bce4f7be0ea3c568ae5179a3602b0f7e"
+      }
+    ],
+    "templates": [
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/remix/uspto42k-compat/processed/uspto42k-compat.csv.gz",
+        "exists": true,
+        "bytes": 1206312,
+        "sha256": "2cf8b62458004b8d1e2a0fd2cff6c31e87c5639dbd720915dcbabc9982a1515f"
+      }
+    ],
+    "targets": {
+      "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/paroutes/processed/n1-targets.smi.gz",
+      "exists": true,
+      "bytes": 145035,
+      "sha256": "b7df631a202b079d67a2750cbe9fd61f1ba5577b62b81aa0dfe8851e76bca196"
+    }
+  }
+}
