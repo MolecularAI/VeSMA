@@ -178,6 +178,7 @@ from vertsy.similarity import (
 )
 from vertsy.store.numpy_store import NumpyExpansionStore
 from vertsy.template_lint import duplicates, lint
+from vertsy.tropical import tropical_valuation
 from vesma import (
     cmol_from_smiles,
     gmol_from_cmol,
@@ -300,6 +301,10 @@ BACKENDS = ("cpu", "metal", "rdkit")
 # that multiplies the step is worth measuring against both rungs.
 GREEDY_STEP = float(os.environ.get("AOSTAR_HOST_GREEDY_STEP", "").strip() or 0.001)
 RELAXED_STEP = float(os.environ.get("AOSTAR_HOST_RELAXED_STEP", "").strip() or 1.0)
+FOLD_KIND = os.environ.get("AOSTAR_HOST_FOLD", "").strip() or "max"
+if FOLD_KIND not in ("max", "sum"):
+    raise ValueError(f"AOSTAR_HOST_FOLD must be 'max' or 'sum', got {FOLD_KIND!r}.")
+ACTIVE_FOLD = bottleneck_fold if FOLD_KIND == "max" else tropical_valuation
 HEURISTIC_WEIGHT = 1.0
 # Fingerprint width, for every arm at once. One knob rather than two constants because the arms
 # have to scan the same way or the wall-clock difference between them stops being the matcher --
@@ -4320,7 +4325,7 @@ def run_target(
             passes=passes,
             max_depth=passes,
             select=select,
-            fold=timed(phases, "fold", bottleneck_fold),
+            fold=timed(phases, "fold", ACTIVE_FOLD),
             # The pass loop's own two costs, which `orchestration` used to absorb whole.
             # `prepare` runs once per pass on a graph that grows every pass; `expand` contains
             # `match`, so the taxonomy below treats `match` as a component of it.
@@ -5381,7 +5386,7 @@ def test_bench_host_aostar(benchmark: Any) -> None:
             ),
             "greedy_step": GREEDY_STEP,
             "relaxed_step": RELAXED_STEP,
-            "fold": "max",
+            "fold": FOLD_KIND,
             # The report's own parameters. They decide which routes are ranked at all, so a run
             # that does not state them cannot be compared with one that used different ones.
             "route_step_factor": ROUTE_STEP_FACTOR,
