@@ -1,0 +1,230 @@
+{
+  "targets": 143,
+  "standings": {
+    "unsolved": 96495,
+    "tie": 11857,
+    "chosen": 3761,
+    "costlier": 3635,
+    "competing-sites": 3324,
+    "competing-reaction": 2230,
+    "vetoed": 1395,
+    "route:diverse": 572,
+    "route:best": 143
+  },
+  "vetoes_fired": {
+    "B 2": 1269,
+    "B 26": 973,
+    "B 25": 960,
+    "B 24": 892,
+    "B 27": 704,
+    "B 38": 474,
+    "B 28": 387,
+    "B 12": 384,
+    "B 29": 361,
+    "B 33": 233,
+    "B 4": 146,
+    "B 31": 93,
+    "B 18": 93,
+    "B 13": 41,
+    "B 14": 38,
+    "B 32": 31,
+    "B 36": 25,
+    "B 3": 20,
+    "B 5": 18,
+    "B 35": 10,
+    "B 10": 9,
+    "B 15": 9,
+    "B 37": 2
+  },
+  "vetoes_fired_on_a_chosen_step": {
+    "B 26": 60,
+    "B 12": 35,
+    "B 27": 29,
+    "B 24": 14,
+    "B 29": 12,
+    "B 18": 11,
+    "B 31": 7,
+    "B 25": 4,
+    "B 3": 4,
+    "B 15": 3,
+    "B 4": 2,
+    "B 2": 2,
+    "B 35": 1
+  },
+  "refused_at_validation": {},
+  "believed_clean": {
+    "Hartenfeller 29a / B 26": {
+      "steps": 12,
+      "silent": 12
+    },
+    "PG 1 / B 26": {
+      "steps": 9,
+      "silent": 9
+    },
+    "Hartenfeller 48 / B 26": {
+      "steps": 9,
+      "silent": 9
+    },
+    "MC 41a / B 12": {
+      "steps": 8,
+      "silent": 8
+    },
+    "MC 41b / B 12": {
+      "steps": 7,
+      "competed": 5,
+      "silent": 2
+    },
+    "MC 92 / B 18": {
+      "steps": 6,
+      "silent": 6
+    },
+    "PG 14 / B 26": {
+      "steps": 6,
+      "silent": 6
+    },
+    "MC 91a / B 18": {
+      "steps": 5,
+      "silent": 5
+    },
+    "Hartenfeller 33i / B 26": {
+      "steps": 5,
+      "competed": 5
+    },
+    "MC 27a / B 26": {
+      "steps": 5,
+      "silent": 5
+    },
+    "Hartenfeller 29a / B 27": {
+      "steps": 5,
+      "silent": 5
+    },
+    "MC 104 / B 24": {
+      "steps": 5,
+      "silent": 5
+    },
+    "Hartenfeller 29b / B 27": {
+      "steps": 5,
+      "silent": 5
+    },
+    "Cpl 1 / B 27": {
+      "steps": 4,
+      "competed": 4
+    },
+    "MC 87 / B 3": {
+      "steps": 4,
+      "competed": 4
+    },
+    "Hartenfeller 45a / B 26": {
+      "steps": 4,
+      "competed": 4
+    },
+    "MC 43c / B 24": {
+      "steps": 4,
+      "silent": 4
+    },
+    "MC 92 / B 26": {
+      "steps": 3,
+      "silent": 3
+    },
+    "PG 5 / B 27": {
+      "steps": 3,
+      "silent": 3
+    },
+    "MC 83 / B 15": {
+      "steps": 3,
+      "silent": 3
+    },
+    "Hartenfeller 29f / B 31": {
+      "steps": 3,
+      "silent": 3
+    },
+    "Cpl 1 / B 26": {
+      "steps": 3,
+      "competed": 3
+    },
+    "Cpl 1 / B 24": {
+      "steps": 2,
+      "silent": 2
+    },
+    "Hartenfeller 29c / B 31": {
+      "steps": 2,
+      "silent": 2
+    },
+    "Hartenfeller 30b / B 26": {
+      "steps": 2,
+      "competed": 2
+    },
+    "MC 66a / B 27": {
+      "steps": 2,
+      "silent": 2
+    },
+    "MC 38 / B 29": {
+      "steps": 2,
+      "silent": 2
+    },
+    "MC 66a / B 24": {
+      "steps": 2,
+      "silent": 2
+    },
+    "Cpl 1 / B 35": {
+      "steps": 1,
+      "silent": 1
+    },
+    "MC 75 / B 24": {
+      "steps": 1,
+      "silent": 1
+    },
+    "Cpl 1 / B 25": {
+      "steps": 1,
+      "silent": 1
+    },
+    "MC 16 / B 25": {
+      "steps": 1,
+      "silent": 1
+    },
+    "MC 75 / B 25": {
+      "steps": 1,
+      "silent": 1
+    },
+    "Hartenfeller 30b / B 25": {
+      "steps": 1,
+      "competed": 1
+    },
+    "Hartenfeller 29b / B 31": {
+      "steps": 1,
+      "silent": 1
+    },
+    "FGI 4b / B 29": {
+      "steps": 1,
+      "silent": 1
+    },
+    "FGI 4a / B 29": {
+      "steps": 1,
+      "silent": 1
+    },
+    "Hartenfeller 47 / B 27": {
+      "steps": 1,
+      "competed": 1
+    },
+    "Hartenfeller 29a / B 31": {
+      "steps": 1,
+      "silent": 1
+    },
+    "MC 85a / B 4": {
+      "steps": 1,
+      "silent": 1
+    },
+    "MC 41c / B 12": {
+      "steps": 1,
+      "silent": 1
+    },
+    "Hartenfeller 47 / B 26": {
+      "steps": 1,
+      "silent": 1
+    },
+    "PG 17 / B 26": {
+      "steps": 1,
+      "silent": 1
+    }
+  }
+}
