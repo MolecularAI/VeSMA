@@ -1,0 +1,129 @@
+{
+  "experiment": "template-gaps-ladder",
+  "backend": "metal",
+  "rule_sets": [
+    "medchem",
+    "protecting-groups",
+    "hartenfeller"
+  ],
+  "rule_set_contributions": {
+    "medchem": 260,
+    "protecting-groups": 34,
+    "hartenfeller": 172
+  },
+  "template_count_compiled": 466,
+  "stock": [
+    "n1",
+    "common-reagents"
+  ],
+  "stock_rows": 13478,
+  "tiers": [
+    {
+      "width": 8,
+      "passes": 8,
+      "width_schedule": [
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8,
+        8
+      ]
+    },
+    {
+      "width": 16,
+      "passes": 16,
+      "width_schedule": [
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16,
+        16
+      ]
+    },
+    {
+      "width": 64,
+      "passes": 16,
+      "width_schedule": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ]
+    }
+  ],
+  "target_count": 10000,
+  "targets_file": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/paroutes/processed/n1-targets.smi.gz",
+  "stop_when_solved": true,
+  "route_extraction": false,
+  "forward_probe": false,
+  "greedy_step": 0.001,
+  "relaxed_step": 1.0,
+  "inputs": {
+    "stock": [
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/paroutes/processed/n1-stock.smi.gz",
+        "exists": true,
+        "bytes": 109311,
+        "sha256": "58655653b4a602606c75cf55e231fbf9bce4f7be0ea3c568ae5179a3602b0f7e"
+      },
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/stock-common-reagents.smi",
+        "exists": true,
+        "bytes": 10350,
+        "sha256": "474ced933e816da70158cf2ed6317e7f0de8fbfb47394477dca25e7c37258347"
+      }
+    ],
+    "templates": [
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/templates-medchem.csv",
+        "exists": true,
+        "bytes": 34893,
+        "sha256": "a208f443c4f86ac66e4f4030dbc01460dcbad25db488fc021b2505abfe7175d3"
+      },
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/templates-protecting-groups.csv",
+        "exists": true,
+        "bytes": 3461,
+        "sha256": "74e537f72f2f870f740df9d32a2b25724b294a8f063bbedfb9bc299c49a77be1"
+      },
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/templates-hartenfeller.csv",
+        "exists": true,
+        "bytes": 23000,
+        "sha256": "709f4e82e008650090ffe27fbee1ca9c80c0e2d1462fb7735bc40b54d51a2a7f"
+      }
+    ],
+    "targets": {
+      "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/paroutes/processed/n1-targets.smi.gz",
+      "exists": true,
+      "bytes": 145035,
+      "sha256": "b7df631a202b079d67a2750cbe9fd61f1ba5577b62b81aa0dfe8851e76bca196"
+    }
+  }
+}

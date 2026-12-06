@@ -1,0 +1,19 @@
+{
+  "tiers": {
+    "8x8": {
+      "solved": 8700,
+      "unsolved": 1300
+    },
+    "16x16": {
+      "solved": 409,
+      "unsolved": 891
+    },
+    "64x16": {
+      "solved": 135,
+      "unsolved": 756
+    }
+  },
+  "solved_total": 9244,
+  "unsolved_total": 756,
+  "solve_rate": 0.9244
+}
