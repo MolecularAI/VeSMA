@@ -1,0 +1,185 @@
+{
+  "experiment": "host-aostar-anytime",
+  "select": "committed-application+global",
+  "backends": [
+    "metal"
+  ],
+  "rule_sets": [
+    "medchem",
+    "protecting-groups",
+    "hartenfeller"
+  ],
+  "rule_set_contributions": {
+    "medchem": 260,
+    "protecting-groups": 34,
+    "hartenfeller": 172
+  },
+  "stock": [
+    "enamine",
+    "common-reagents"
+  ],
+  "stock_rows": 988230,
+  "stock_usable_rows": 988205,
+  "stock_refusals": {
+    "DelocalizedSystemInvalidError": 15,
+    "ConfigurationError": 7,
+    "OrphanDelocalizedBondError": 3
+  },
+  "stock_prepare_seconds": 1.7333029999863356,
+  "stock_limit": null,
+  "efforts": [
+    {
+      "width": 64,
+      "passes": 16,
+      "max_depth": 16,
+      "width_schedule": [
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64,
+        64
+      ]
+    }
+  ],
+  "greedy_step": 0.001,
+  "relaxed_step": 1.0,
+  "fold": "max",
+  "route_step_factor": 0.9,
+  "route_depth_slack": 2,
+  "route_cost_slack": 3.0,
+  "forward_probe": true,
+  "price": "yield",
+  "yield_sites": "shared:0.85:0.5",
+  "yield_competitors": "none",
+  "yield_constructive": "shared:0.80:0.45",
+  "yield_severity": true,
+  "penalty_sites": "steps",
+  "penalty_competitors": "none",
+  "route_candidate_limit": 400,
+  "route_state_limit": 20000,
+  "heuristic": "atoms",
+  "heuristic_scan": "metal",
+  "heuristic_weight": 1.0,
+  "fingerprint": {
+    "n_bits": 256,
+    "radius": 2
+  },
+  "template_row_count": 466,
+  "extra_template_paths": [],
+  "extra_template_counts": [],
+  "template_count_input": 466,
+  "template_count_rejected": 0,
+  "template_count_compiled": 466,
+  "rejected_template_indices": [],
+  "template_count_duplicate": 0,
+  "duplicate_template_indices": [],
+  "setup_seconds": {
+    "metal": {
+      "template_parse": 0.048120833991561085,
+      "matcher_build": 0.02291508301277645,
+      "replay_matcher_build": 2.8458016458898783e-05,
+      "stock_index": 0.07296024999232031
+    }
+  },
+  "stock_sizes": {
+    "metal": 920701
+  },
+  "targets": [
+    "CC1(C)c2nc(-c3ccc(F)cc3)c(Nc3ccc(F)cc3)n2CCN1C(=O)CN"
+  ],
+  "targets_file": "docs/paper2/benchmarks/case-studies/ganaplacide/ganaplacide.smi",
+  "records_file": "docs/paper2/benchmarks/case-studies/ganaplacide/after_head/targets.jsonl",
+  "summaries": {
+    "metal-64x16": {
+      "targets": 1,
+      "solved_targets": 1,
+      "reranked_targets": 1,
+      "top_route_changed": 1,
+      "top_route_chemistry_changed": 1,
+      "route_order_changed": 1,
+      "unsupported_targets": 0,
+      "solve_rate": 1.0,
+      "search_seconds": 16.224296542000957,
+      "latency_seconds_mean": 16.224296542000957,
+      "latency_seconds_median": 16.224296542000957,
+      "expanded_per_target_mean": 935.0,
+      "seen_per_target_mean": 13597.0,
+      "heuristic_queries_per_target_mean": 13355.0,
+      "search_phase_seconds": 16.01878016992123,
+      "extraction_seconds": 2.0651599180419,
+      "mixture_calls": 32,
+      "mixture_rules": 2075,
+      "phase_seconds": {
+        "expand": 13.538954544928856,
+        "fold": 0.09927283402066678,
+        "forward_probe": 10.802522376005072,
+        "heuristic": 0.5339261249464471,
+        "match": 13.475162581016775,
+        "mixture": 0.5735966220672708,
+        "prepare_graph": 1.7259743340255227,
+        "replay": 1.2184749580046628,
+        "report": 0.593769416998839,
+        "route_counting": 0.14619400101946667,
+        "select": 0.1206523319997359,
+        "selection": 0.06538583399378695,
+        "selection_unpriced": 0.04133570802514441
+      }
+    }
+  },
+  "inputs": {
+    "stock": [
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/external/chemdots-stock/processed/chemdots_enamine_bbs.smi.bz2",
+        "exists": true,
+        "bytes": 4902868,
+        "sha256": "f6c5d0fc4c24afa66f931c1d4c0636f437570a218eb10745863aafcc8bac12b0"
+      },
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/stock-common-reagents.smi",
+        "exists": true,
+        "bytes": 10350,
+        "sha256": "474ced933e816da70158cf2ed6317e7f0de8fbfb47394477dca25e7c37258347"
+      }
+    ],
+    "templates": [
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/templates-medchem.csv",
+        "exists": true,
+        "bytes": 35202,
+        "sha256": "860d287ec6f2b099a20ab090809869b7c62350eeef0bc25283a59ba05e446441"
+      },
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/templates-protecting-groups.csv",
+        "exists": true,
+        "bytes": 3461,
+        "sha256": "74e537f72f2f870f740df9d32a2b25724b294a8f063bbedfb9bc299c49a77be1"
+      },
+      {
+        "path": "/Users/kfwm779/code/mai/VeSMA/tests/data/templates/templates-hartenfeller.csv",
+        "exists": true,
+        "bytes": 23000,
+        "sha256": "709f4e82e008650090ffe27fbee1ca9c80c0e2d1462fb7735bc40b54d51a2a7f"
+      }
+    ],
+    "extra_templates": [],
+    "targets": {
+      "path": "docs/paper2/benchmarks/case-studies/ganaplacide/ganaplacide.smi",
+      "exists": true,
+      "bytes": 65,
+      "sha256": "e7a3714c3c68e0e575020024e83f68f2d5e57a212f21e1d96ec78977b265a796"
+    }
+  },
+  "target_preprocessing": "none",
+  "template_library": "medchem, protecting-groups, hartenfeller"
+}

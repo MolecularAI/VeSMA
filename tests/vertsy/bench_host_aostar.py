@@ -207,7 +207,11 @@ pytestmark = [
 EXTERNAL = external_data_root() / "external"
 PAROUTES = EXTERNAL / "paroutes" / "processed"
 # Hand-written rule sets, as opposed to the vendored collections under `external`.
-TEMPLATES = external_data_root() / "templates"
+TEMPLATES = (
+    Path(override).expanduser()
+    if (override := os.environ.get("AOSTAR_HOST_TEMPLATES_DIR", "").strip())
+    else external_data_root() / "templates"
+)
 # The bench's default target set: a vendored PaRoutes subset, so a bare `make
 # bench-aostar-host` searches something real without naming a campaign file that is not here.
 DEFAULT_TARGETS = PAROUTES / "n1-d2-targets.smi.gz"

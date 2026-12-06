@@ -1,0 +1,17 @@
+{
+  "targets": 1,
+  "standings": {
+    "unsolved": 480,
+    "competing-sites": 181,
+    "tie": 136,
+    "costlier": 73,
+    "chosen": 36,
+    "competing-reaction": 21,
+    "route:diverse": 4,
+    "route:best": 1
+  },
+  "vetoes_fired": {},
+  "vetoes_fired_on_a_chosen_step": {},
+  "refused_at_validation": {},
+  "believed_clean": {}
+}
