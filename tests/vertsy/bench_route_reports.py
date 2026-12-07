@@ -1,66 +1,54 @@
-"""Render a finished benchmark run directory into a chemist-readable PDF.
+"""Generate a unified Markdown route report from a finished benchmark run directory.
 
-Takes the run directory as a parameter. Campaign targets live outside the repository, so
-nothing here names a target set or an experiment directory."""
+Produces ``report.md`` via Jinja2 with fenced ``smiles`` blocks and no Quarto subprocess calls.
+PDF compilation is handled separately by the Makefile via Quarto + ``src/vertsy/quarto/smiles.lua``.
+"""
 
 from __future__ import annotations
 
 import json
 import os
-import shutil
-import subprocess
-import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import Any
 
 import pytest
 
 from vesma.keyer import rdkit_smiles_keyer
 
-from .bench_host_aostar import catalogues_of, open_smiles
+from .bench_host_aostar import catalogues_of, open_smiles, read_template_rows
 from .catalogue import NOTHING, notes_for
 from .route_report_data import (
     benchmark_target_archive,
-    render_report_qmd,
+    render_report_markdown,
     route_from_archive,
     route_leaves,
+    rule_display_name,
     template_tables,
 )
 
 pytestmark = [pytest.mark.perf, pytest.mark.external_data, pytest.mark.very_slow]
 
 
-def render_pdfs(paths: tuple[Path, ...]) -> None:
-    quarto = shutil.which("quarto")
-    if quarto is None:
-        raise FileNotFoundError("quarto is required to render route PDFs")
-    with TemporaryDirectory(prefix="quarto-route-home-") as quarto_home:
-        environment = os.environ | {
-            "HOME": quarto_home,
-            "QUARTO_PYTHON": sys.executable,
-        }
-        for path in paths:
-            subprocess.run(
-                [quarto, "render", path.name, "--to", "typst", "--execute"],
-                cwd=path.parent,
-                env=environment,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            print(f"{path.stem} PDF ready", flush=True)
+def preferred_catalogue_path(path: Path) -> Path:
+    """Use the annotated Enamine sibling when present beside the stripped catalogue.
+
+    Both files carry the exact same SMILES and share one prepared-stock cache; the annotated
+    sibling adds the Enamine catalogue IDs so starting materials list orderable IDs.
+    """
+    if path.name == "chemdots_enamine_bbs.smi.bz2":
+        annotated = path.with_name("chemdots_enamine_bbs_annotated.smi.bz2")
+        if annotated.exists():
+            return annotated
+    return path
 
 
 def report_catalogues(manifest: Mapping[str, Any]):
-    """The run's own stock files, reloaded for provenance, or nothing if they are gone.
-
-    Keyed with the RDKit keyer whatever backend the run used: a prepared catalogue carries both
-    keyers' keys, so a lookup hits either way, and this avoids standing up a whole Metal arm to
-    answer a question about text.
-    """
-    paths = [Path(entry["path"]) for entry in manifest["inputs"]["stock"]]
+    """The run's own stock files, reloaded for provenance, or nothing if they are gone."""
+    paths = [
+        preferred_catalogue_path(Path(entry["path"]))
+        for entry in manifest["inputs"]["stock"]
+    ]
     if not all(path.exists() for path in paths):
         print(
             "stock files are not where the run left them; skipping provenance",
@@ -70,44 +58,43 @@ def report_catalogues(manifest: Mapping[str, Any]):
     return catalogues_of(paths, rdkit_smiles_keyer.from_smiles, n_jobs=1)
 
 
+def template_code_names(manifest: Mapping[str, Any]) -> dict[str, str]:
+    """Read ``template_code -> readable name`` from the run's template tables for alternatives."""
+    found: dict[str, str] = {}
+    for entry in manifest["inputs"].get("templates", ()):
+        path = Path(entry["path"])
+        if not path.exists():
+            continue
+        for row in read_template_rows(path):
+            code = (row.get("template_code") or "").strip()
+            name = rule_display_name({"columns": row})
+            if code and name and code not in found:
+                found[code] = name
+    return found
+
+
 def write_report(
     archives: Sequence[Mapping[str, Any]],
     destination: Path,
     *,
-    annotated: bool = False,
-    keep_existing: bool = False,
+    concise: bool = True,
 ) -> Path:
-    """One document for the whole run, and the annotated twin beside it.
-
-    A reviewer reads a run rather than a molecule, and the annotation cycle wants a single file:
-    an agent reads this, adds assessments, saves it as the annotated name, and that renders to a
-    second PDF. The annotated copy is never overwritten once it exists -- regenerating the
-    mechanical report must not discard a chemist's work.
-    """
-    if keep_existing and destination.exists():
-        return destination
-
+    """Write one unified Markdown document for the whole run."""
     destination.parent.mkdir(parents=True, exist_ok=True)
-    destination.write_text(render_report_qmd(archives, annotated=annotated))
-
+    destination.write_text(
+        render_report_markdown(archives, concise=concise),
+        encoding="utf-8",
+    )
     return destination
 
 
 def run_archives(root: Path) -> tuple[Path, tuple[dict[str, Any], ...]]:
-    """Turn a run directory into per-target archives, without re-searching or re-replaying.
-
-    The archive is what the renderer reads and what an annotation refers to, so it is written to
-    disk rather than kept in memory: a report can then be re-rendered, re-styled or re-filtered
-    from a finished run in seconds.
-    """
+    """Turn a run directory into per-target archives, without re-searching or re-replaying."""
     manifest = json.loads((root / "manifest.json").read_text())
     templates = json.loads((root / "templates.json").read_text())
     records = [
         json.loads(line) for line in (root / "targets.jsonl").read_text().splitlines()
     ]
-    # Joined on the target as the sweep was given it, not on line order: `alternatives.jsonl` has
-    # a line only for a target that reported routes, so the two files are not parallel. Absent for
-    # a run made before the report existed, which still has to render.
     alternatives_file = root / "alternatives.jsonl"
     alternatives = (
         {
@@ -122,14 +109,8 @@ def run_archives(root: Path) -> tuple[Path, tuple[dict[str, Any], ...]]:
         else {}
     )
     smarts, names = template_tables(templates)
-    # Provenance is built *here*, after the search, not carried through it. The search wants a
-    # Collection and holds one frozenset; a report wants a Mapping and can afford every file's
-    # keys separately, which is the only way a molecule three suppliers carry is reported three
-    # times. About 11 s warm against a render that takes minutes.
+    code_names = template_code_names(manifest)
     catalogues = report_catalogues(manifest)
-    # Through `open_smiles`, which handles the gzipped catalogues: a targets file is as likely
-    # to be `.smi.gz` as `.smi`, and `read_text` on one fails with a decode error rather than
-    # anything that names the problem.
     supplied = list(open_smiles(Path(manifest["inputs"]["targets"]["path"])))
     archive_dir = root / "route-archive"
     archive_dir.mkdir(parents=True, exist_ok=True)
@@ -138,7 +119,6 @@ def run_archives(root: Path) -> tuple[Path, tuple[dict[str, Any], ...]]:
     for index, record in enumerate(records, start=1):
         metadata = {
             "target_index": index,
-            # The line as supplied, which preprocessing may have changed into what was searched.
             "input_target": (
                 supplied[index - 1] if index <= len(supplied) else record["target"]
             ),
@@ -148,10 +128,8 @@ def run_archives(root: Path) -> tuple[Path, tuple[dict[str, Any], ...]]:
             "preprocessing": manifest["target_preprocessing"],
             "template_smarts": smarts,
             "template_names": {str(rule): name for rule, name in names.items()},
+            "template_code_names": code_names,
         }
-        # Through the archive's own reader rather than a second walker over the same JSON:
-        # the node field is `smiles` and a leaf is one with no template, and knowing that twice
-        # is how the two drift apart.
         leaves = {
             smiles: rdkit_smiles_keyer.from_smiles(smiles)
             for node in record["route_records"]
@@ -171,7 +149,7 @@ def run_archives(root: Path) -> tuple[Path, tuple[dict[str, Any], ...]]:
 
 
 def test_saved_host_route_reports() -> None:
-    """Render a finished run directory into one PDF, and its annotated twin if present."""
+    """Render a finished run directory into one unified Markdown report (``report.md``)."""
     configured = os.environ.get("HOST_ROUTE_RUN_DIR")
 
     if not configured:
@@ -187,8 +165,5 @@ def test_saved_host_route_reports() -> None:
 
     assert archives, "the run directory holds no target records"
 
-    report = write_report(archives, root / "report.qmd")
-    write_report(
-        archives, root / "report-annotated.qmd", annotated=True, keep_existing=True
-    )
-    render_pdfs((report,))
+    report = write_report(archives, root / "report.md")
+    print(f"report ready: {report}", flush=True)

@@ -238,3 +238,35 @@ def test_metal_matcher_cpu_parity(matcher):
             metal_result = matcher.find_matches(p, m, max_assignments=4096)
             assert metal_result.status == "match"
             assert metal_result.assignments.shape[0] == cpu_result.assignments.shape[0]
+
+
+@pytest.mark.parametrize(
+    ("lhs_smarts", "pot_smiles"),
+    [
+        (
+            "([CH2:1](-[CX4:2])-[OH]).(BrC(Br)(Br)Br).(c1ccc(P(c2ccccc2)c2ccccc2)cc1)",
+            "CCCCO.BrC(Br)(Br)Br.c1ccc(P(c2ccccc2)c2ccccc2)cc1",
+        ),
+        (
+            "([CH2:1](-[CX4:2])-[OH]).(II).(c1ccc(P(c2ccccc2)c2ccccc2)cc1)",
+            "CCCCO.II.c1ccc(P(c2ccccc2)c2ccccc2)cc1",
+        ),
+    ],
+    ids=["appel-bromination", "appel-iodination"],
+)
+def test_metal_matcher_backtracks_cleanly_at_max_dfs_depth(
+    matcher, lhs_smarts: str, pot_smiles: str
+) -> None:
+    """Reaching ``prefix_depth == MAX_DFS_DEPTH`` (16) must not read ``stack_branch_cols[16]``.
+
+    Three-component Appel forward rules (alcohol + CBr4/I2 + PPh3) branch all the way to depth 16.
+    Before stepping ``prefix_depth`` down when ``save_state == 0``, backtracking indexed
+    ``stack_branch_cols[16]`` out of bounds into ``row_counts`` and returned ``no_match`` on
+    iodination and only 6 of 1,152 assignments on bromination.
+    """
+    p = pattern(lhs_smarts)
+    m = molecule(pot_smiles)
+
+    result = matcher.find_matches(p, m, max_assignments=64)
+    assert result.status == "match"
+    assert result.assignments.shape[0] == 64

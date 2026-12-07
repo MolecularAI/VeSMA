@@ -641,6 +641,13 @@ kernel void match_fused(
             if (status_code == 1u) {
                 dfs_stop = 1;
             } else {
+                // When save_state == 0 no frame was pushed at `prefix_depth` (leaf, dead end,
+                // or depth-capped leaf eval at `prefix_depth == MAX_DFS_DEPTH`), so live parent
+                // frames lie strictly at `0 .. prefix_depth - 1`. Step down first so
+                // `stack_branch_cols[prefix_depth]` is never indexed out of bounds at depth 16.
+                if (save_state == 0) {
+                    prefix_depth -= 1;
+                }
                 while (prefix_depth >= 0 && stack_branch_cols[prefix_depth] == 0) {
                     prefix_depth -= 1;
                 }

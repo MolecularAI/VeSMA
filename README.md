@@ -83,11 +83,11 @@ The main VeSMA constructors are:
 
 ## VeSMA-Retrosynthesis demo
 
-This section describes how to run retrosynthesis search demo and make a route report.
+This section describes how to run the retrosynthesis search demo and generate a unified route report.
 
-Install [Quarto](https://quarto.org) to compile PDF from report's Quarto Markdown (*.qmd).
+Python + Jinja2 produces a single plain Markdown report (`report.md`) containing forward synthesis steps (using paired forward templates where available), expected pot mixtures, and per-route alternatives considered, with molecules and reactions written as fenced ```` ```smiles ```` blocks so the file is directly readable without Quarto. Install [Quarto](https://quarto.org) to compile `report.md` into `report.pdf` (with vector SVG drawings via `src/vertsy/quarto/smiles.lua` and RDKit).
 
-Ensure RDKit and paper dependencies are installed to render the molecules in the report:
+Ensure RDKit and report dependencies are installed:
 
 ```bash
 uv sync --extra dev --extra rdkit --extra paper
@@ -99,11 +99,11 @@ Example needs stock. Fetch, for example, Enamine Building Blocks from [ChemDOTS 
 make tests/data/external/chemdots-stock/processed/chemdots_enamine_bbs_annotated.smi.bz2
 ```
 
-The first run have to compute molecular deduplication keys and similarity fingerprints for the full stock, and compile the templates. Keys, fingerprints, and compiled templates are cached, subsequent runs reuse computed values. Expect about 10 minutes of preprocessing on the first run, subsequent cache reading takes just a few seconds.
+The first run computes molecular deduplication keys and similarity fingerprints for the full stock, and compiles the templates. Keys, fingerprints, and compiled templates are cached, so subsequent runs reuse computed values. Expect about 10 minutes of preprocessing on the first run; subsequent cache reading takes just a few seconds.
 
 ```bash
-# Search for the first 10 targets in file pistachio_hard-targets.smi
-# Output goes to output/benchmarks/aostar/host/<timestamp>/report.pdf.
+# Search for the first 10 targets in n1-targets.smi.gz.
+# Output goes to output/benchmarks/aostar/host/<host>__<timestamp>/report.md and report.pdf.
 make bench-route-pipeline \
   AOSTAR_HOST_TARGET_LIMIT=10 \
   AOSTAR_HOST_TARGET_OFFSET=0 \
@@ -119,6 +119,14 @@ make bench-route-pipeline \
   AOSTAR_HOST_ROUTE_CAP=3 \
   BENCH_ROUNDS=1 \
   BENCH_WARMUP_ROUNDS=0
+```
+
+To regenerate the report from an existing run directory without re-searching:
+
+```bash
+make route-report HOST_ROUTE_RUN_DIR=output/benchmarks/aostar/host/<host>__<timestamp>
+# Or Markdown only (without Quarto):
+make route-report-md HOST_ROUTE_RUN_DIR=output/benchmarks/aostar/host/<host>__<timestamp>
 ```
 
 

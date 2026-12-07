@@ -824,7 +824,7 @@ def one_step_report(
                 "first_distinct_decision": None,
                 "differing_decisions": None,
                 "resembled": None,
-                "retro_steps": [
+                "steps": [
                     {
                         "index": 1,
                         "product": "CCOC",
@@ -863,7 +863,7 @@ def test_the_alternatives_report_is_written_beside_the_records_not_into_them(
     assert record["target"] == "CCO", "the timings themselves are untouched"
     written = json.loads((tmp_path / "alternatives.jsonl").read_text())
     assert written["label"] == "rdkit 8x4"
-    assert written["routes"][0]["retro_steps"][0]["chosen"]["rule_label"] == "MC 62"
+    assert written["routes"][0]["steps"][0]["chosen"]["rule_label"] == "MC 62"
 
 
 def test_a_target_with_no_routes_writes_no_alternatives_line(tmp_path: Path) -> None:
@@ -980,7 +980,7 @@ def test_the_summary_counts_the_routes_that_were_not_reported() -> None:
             "first_distinct_decision": None,
             "differing_decisions": None,
             "resembled": None,
-            "retro_steps": [],
+            "steps": [],
             "reason": "rule 338: replay emitted 0 application(s)",
         },
         {
@@ -990,7 +990,7 @@ def test_the_summary_counts_the_routes_that_were_not_reported() -> None:
             "first_distinct_decision": 3,
             "differing_decisions": None,
             "resembled": 1,
-            "retro_steps": [],
+            "steps": [],
             "reason": None,
         },
     ]

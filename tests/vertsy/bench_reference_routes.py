@@ -399,7 +399,7 @@ def score_found(
     """
     ids = rule_ids(merged)
     steps: list[ScoredStep] = []
-    for step in report.routes[0].retro_steps:
+    for step in report.routes[0].steps:
         label = step.chosen.rule_label or ""
         rule = ids.get(label)
         precursors = tuple(step.chosen.precursors)

@@ -16,10 +16,14 @@ from vertsy.mixture import ExpectedPeak
 from vertsy.route_alternatives import (
     ROUTE_STANDINGS,
     STANDINGS,
+    ForwardTemplateInfo,
     route_report,
     stored_veto_validator,
+    target_exploration_status,
 )
+from vertsy.route_reports import mixture_context
 from vertsy.route_selection import DEFAULT_PRICE, select_solved_routes
+from vertsy.routes import dead_end_sids, optimistically_solved_sids
 from vertsy.selectivity import unmeasured
 from vertsy.store.numpy_store import NumpyExpansionStore
 
@@ -54,31 +58,31 @@ def report_of(target, state, **kwargs):
     )
 
 
-def test_retro_step_one_is_the_first_disconnection() -> None:
-    """Which is the *last* synthesis step -- the order a chemist reads a plan backwards in."""
+def test_steps_are_ordered_forwards() -> None:
+    """Step 1 is the first synthesis step, matching ``forward_steps(route)``."""
     target, state = graph()
 
     report = report_of(target, state)
 
-    first = report.routes[0].retro_steps[0]
+    first = report.routes[0].steps[0]
     assert first.index == 1
     assert first.product == "T"
 
 
-def test_an_unreachable_disconnection_is_unsolved_and_not_rejected() -> None:
-    """Most disconnections of most molecules lead nowhere; they were never alternatives.
-
-    Saying so is what stops a reader mistaking a dead branch for chemistry the engine turned down.
-    """
+def test_an_unexpanded_precursor_is_unexplored_and_not_a_dead_end() -> None:
+    """An unexpanded leaf has not been explored yet, so it is ``unexplored``, not ``dead-end``."""
     target, state = graph()
 
     report = report_of(target, state)
-    standings = {
-        option.rule: option.standing
-        for option in report.routes[0].retro_steps[0].alternatives
-    }
+    step = report.routes[0].steps[0]
+    standings = {option.rule: option.standing for option in step.alternatives}
 
-    assert standings[5] == "unsolved"
+    assert standings[5] == "unexplored"
+    assert step.dead_end_count == 0
+    assert step.unexplored.partly_explored == 1
+    assert step.unexplored.never_opened == 1
+    assert step.unexplored.expansions == 0
+    assert step.unexplored.open_leaves_within_depth == 1
 
 
 def test_a_veto_that_fired_is_named_from_the_per_row_columns() -> None:
@@ -97,9 +101,7 @@ def test_a_veto_that_fired_is_named_from_the_per_row_columns() -> None:
     )
 
     report = report_of(target, state)
-    options = {
-        option.rule: option for option in report.routes[0].retro_steps[0].alternatives
-    }
+    options = {option.rule: option for option in report.routes[0].steps[0].alternatives}
 
     assert options[1].standing == "vetoed"
     assert options[1].vetoes_fired == ("B 1", "B 7")
@@ -113,9 +115,7 @@ def test_without_the_per_row_columns_a_veto_is_still_reported_unnamed() -> None:
     )
 
     report = report_of(target, state)
-    options = {
-        option.rule: option for option in report.routes[0].retro_steps[0].alternatives
-    }
+    options = {option.rule: option for option in report.routes[0].steps[0].alternatives}
 
     assert options[1].standing == "vetoed"
     assert options[1].vetoes_fired == ("(unnamed)",)
@@ -133,7 +133,7 @@ def test_an_unmeasured_channel_reports_none_and_never_zero() -> None:
     )
 
     report = report_of(target, state)
-    step = report.routes[0].retro_steps[0]
+    step = report.routes[0].steps[0]
     options = {option.rule: option for option in step.alternatives}
 
     # `sites` was measured and came back SILENT on rule 1 -- a real answer, stored as 0.
@@ -161,14 +161,12 @@ def test_a_standing_is_comparative_not_absolute() -> None:
 
     # Route 1 takes rule 0 (1 site); rule 1 makes three, so it is worse here.
     worse = {
-        option.rule: option.standing
-        for option in by_rank[1].retro_steps[0].alternatives
+        option.rule: option.standing for option in by_rank[1].steps[0].alternatives
     }
     assert worse[1] == "competing-sites"
     # Route 2 takes rule 1 (3 sites); rule 0 makes fewer, so it is *not* labelled for competition.
     better = {
-        option.rule: option.standing
-        for option in by_rank[2].retro_steps[0].alternatives
+        option.rule: option.standing for option in by_rank[2].steps[0].alternatives
     }
     assert better[0] != "competing-sites"
 
@@ -178,9 +176,7 @@ def test_an_alternative_live_in_another_route_says_so() -> None:
     target, state = graph()
 
     report = report_of(target, state)
-    options = {
-        option.rule: option for option in report.routes[0].retro_steps[0].alternatives
-    }
+    options = {option.rule: option for option in report.routes[0].steps[0].alternatives}
 
     assert options[1].also_reported_in == (2,)
     assert options[5].also_reported_in == ()
@@ -214,7 +210,7 @@ def test_every_standing_is_in_the_closed_vocabulary() -> None:
     seen = {
         option.standing
         for route in report.routes
-        for step in route.retro_steps
+        for step in route.steps
         for option in (step.chosen, *step.alternatives)
     }
 
@@ -232,24 +228,29 @@ def test_the_report_round_trips_through_json() -> None:
     text = json.dumps(asdict(report))
 
     assert json.loads(text) == json.loads(json.dumps(asdict(report)))
-    assert json.loads(text)["routes"][0]["retro_steps"][0]["chosen"]["rule_label"]
+    assert json.loads(text)["routes"][0]["steps"][0]["chosen"]["rule_label"]
 
 
-def test_the_markdown_numbers_backwards_and_draws_forwards() -> None:
-    """The two orders are deliberately different, and the output has to make that unambiguous."""
+def test_the_markdown_uses_forward_steps_and_puts_alternatives_after_them() -> None:
+    """Steps and alternatives share one forward numbering, with alternatives at the end."""
     from vertsy.route_alternatives import render_report_markdown
 
     target, state = graph()
     text = render_report_markdown(report_of(target, state))
 
-    assert "### Retro-step 1 — T" in text
+    assert "### Step 1:" in text
+    assert "### Alternatives considered" in text
+    assert "#### Step 1: rule 0" in text
+    assert text.index("### Step 1:") < text.index("### Alternatives considered")
     # The reaction itself reads in the synthesis direction.
     assert "-> T`" in text
     assert "T ->" not in text
+    # Unexplored alternative is summarized cleanly below the list, not mixed into it.
+    assert "No routes found yet in 1 partly explored alternative(s)" in text
 
 
-def test_an_unmeasured_channel_renders_as_a_dash_not_a_zero() -> None:
-    """A reader must be able to see "nobody looked" in the table, not infer it from a zero."""
+def test_an_unmeasured_channel_never_prints_as_zero_and_silent_is_explicit() -> None:
+    """A reader must never mistake an unmeasured channel for a measured zero."""
     from vertsy.route_alternatives import render_report_markdown
 
     target, state = graph(
@@ -257,12 +258,11 @@ def test_an_unmeasured_channel_renders_as_a_dash_not_a_zero() -> None:
     )
     text = render_report_markdown(report_of(target, state))
 
-    assert "| competitors |" in text
-    # `competitors` was never measured, so every one of its cells is a dash.
-    prefixes = tuple(f"| {standing}" for standing in sorted(STANDINGS))
-    rows = [line for line in text.splitlines() if line.startswith(prefixes)]
-    assert rows
-    assert all("--" in row for row in rows)
+    # `sites=0` was measured and came back silent: stated explicitly.
+    assert "0 sites (silent)" in text
+    # `competitors` was never measured, so it never prints as `0 competitors`.
+    assert "0 competitor" not in text
+    assert "| -- |" not in text
 
 
 def test_a_named_veto_reaches_the_table() -> None:
@@ -306,7 +306,7 @@ def test_a_censored_route_is_reported_with_the_reason_it_was_refused() -> None:
     assert refused.standing == "censored"
     assert refused.reason == "B 7"
     # A route nobody can make has no steps worth drawing.
-    assert refused.retro_steps == ()
+    assert refused.steps == ()
     assert len(report.routes) == 1
     assert report.routes[0].standing == "best"
 
@@ -336,12 +336,12 @@ def test_the_chosen_step_carries_its_own_measurements_into_the_table() -> None:
         },
     )
     text = render_report_markdown(report_of(target, state))
-    chosen_row = next(
-        line for line in text.splitlines() if line.startswith("| chosen ")
+    taken_line = next(
+        line for line in text.splitlines() if line.startswith("**Taken:**")
     )
 
-    assert "B 30" in chosen_row, "the row that condemns the step the report recommends"
-    assert "| 1 |" in chosen_row, "beside the one clean product the probe measured"
+    assert "veto B 30" in taken_line, "the veto condemning the recommended step"
+    assert "1 site" in taken_line, "beside the one clean product the probe measured"
 
 
 def test_a_report_read_back_from_json_renders_the_same_page() -> None:
@@ -397,7 +397,7 @@ def test_a_disputed_veto_row_is_named_with_a_question_mark() -> None:
         price=DEFAULT_PRICE,
         rule_label=lambda rule: f"rule {rule}",
     )
-    step = report.routes[0].retro_steps[0]
+    step = report.routes[0].steps[0]
 
     # The pair was dropped, while the aggregate agreed for another reason.
     assert state.outcomes["vetoed:B 13"][((a, b), 0)] == UNPROBED
@@ -444,7 +444,7 @@ def test_the_step_keyed_index_names_the_row_exactly() -> None:
     # The step-keyed index keeps both answers, so the row is named rather than guessed at.
     assert state.step_outcomes["vetoed:B 13"][(target, 0, (a, b))] == 1
     assert state.step_outcomes["vetoed:B 13"][(other, 0, (a, b))] == 0
-    assert report.routes[0].retro_steps[0].chosen.vetoes_fired == ("B 13",)
+    assert report.routes[0].steps[0].chosen.vetoes_fired == ("B 13",)
     # And the aggregate stays where a price can still read it.
     assert state.outcomes["vetoed"][((a, b), 0)] == 1
 
@@ -458,9 +458,7 @@ def test_a_run_that_named_no_step_keyed_channel_still_reports() -> None:
 
     assert state.step_outcomes == {}
     report = report_of(target, state)
-    options = {
-        option.rule: option for option in report.routes[0].retro_steps[0].alternatives
-    }
+    options = {option.rule: option for option in report.routes[0].steps[0].alternatives}
     assert options[1].vetoes_fired == ("(unnamed)",)
 
 
@@ -519,7 +517,7 @@ def test_the_mixture_is_only_on_the_step_taken() -> None:
     report = report_with_mixture()
 
     for route in report.routes:
-        for step in route.retro_steps:
+        for step in route.steps:
             assert step.mixture == PEAKS
             assert not hasattr(step.chosen, "mixture")
 
@@ -548,21 +546,15 @@ def test_a_report_written_before_the_mixture_existed_still_loads() -> None:
 
     data = asdict(report_with_mixture())
     for route in data["routes"]:
-        for step in route["retro_steps"]:
+        for step in route["steps"]:
             del step["mixture"]
 
-    assert report_from_json(data).routes[0].retro_steps[0].mixture == ()
+    assert report_from_json(data).routes[0].steps[0].mixture == ()
 
 
 def test_the_second_coincidence_tier_is_counted_and_not_just_annotated() -> None:
-    """Both tiers get a count, because they are answers to different questions.
-
-    Same formula is not separable by mass at any resolution; same nominal mass with a different
-    formula is one peak on unit-resolution kit and two on better. The table annotates each peak
-    either way, and a reader should not have to tally the second kind by eye.
-    """
-    from vertsy.mixture import ExpectedPeak
-    from vertsy.route_alternatives import _mixture_lines
+    """Both tiers get a count, because they are answers to different questions."""
+    from vertsy.route_alternatives import render_report_markdown
 
     product = ExpectedPeak(
         kind="product",
@@ -588,14 +580,16 @@ def test_the_second_coincidence_tier_is_counted_and_not_just_annotated() -> None
         source="FWD Y",
         coincidence="same nominal mass",
     )
-    out = "\n".join(_mixture_lines((product, isobar, nominal)))
+    ctx = mixture_context((product, isobar, nominal))
+    assert ctx["isobaric_count"] == 1
+    assert ctx["nominal_count"] == 1
+
+    out = render_report_markdown(report_with_mixture(peaks=(product, isobar, nominal)))
     assert "1 of these share the product's formula" in out
     assert "1 more sit at the product's nominal mass" in out
-    # And it says plainly that nothing prices them, so the line is not read as a charge.
     assert "Reported, not charged" in out
 
-    # With no second-tier peak the second line is absent rather than reading "0 more".
-    without = "\n".join(_mixture_lines((product, isobar)))
+    without = render_report_markdown(report_with_mixture(peaks=(product, isobar)))
     assert "1 of these share the product's formula" in without
     assert "nominal mass" not in without
 
@@ -642,7 +636,7 @@ def test_the_stored_column_validator_refuses_the_route_the_report_condemns() -> 
     condemned = [
         option
         for route in report.routes
-        for step in route.retro_steps
+        for step in route.steps
         for option in (step.chosen, *step.alternatives)
         if option.rule == 1
     ]
@@ -702,4 +696,211 @@ def test_a_veto_is_attributed_to_its_own_application_not_to_shared_chemistry() -
     assert validate(second.route) is None, (
         "P2's application was never condemned; refusing it would mean the veto had been "
         "attributed to the chemistry rather than to the application"
+    )
+
+
+# --- three-valued solvability: solved vs unexplored vs dead-end ---------------------------------
+
+
+def test_dead_end_sids_separates_fully_explored_dead_ends_cycles_and_open_leaves() -> (
+    None
+):
+    """Dead ends include 0-rule expanded nodes, conjunctions with a dead sibling, and pure cycles."""
+    expansions = Expansions(NumpyExpansionStore(), DictInterner())
+    t, s, dead, open_leaf, mix_dead, mix_open, cyc1, cyc2 = expansions.intern(
+        ["T", "S", "DEAD", "OPEN", "MIX_DEAD", "MIX_OPEN", "CYC1", "CYC2"]
+    ).tolist()
+
+    # DEAD is expanded with zero rules.
+    expansions.mark_expanded(np.array([dead]))
+    # MIX_DEAD -> S + DEAD (one solved, one dead => dead end).
+    expansions.add_layer(
+        np.array([mix_dead]),
+        [(0, 1, 0, 0), (0, 1, 0, 1)],
+        np.array([s, dead]),
+    )
+    # MIX_OPEN -> S + OPEN (one solved, one unexpanded => unexplored, not dead).
+    expansions.add_layer(
+        np.array([mix_open]),
+        [(0, 2, 0, 0), (0, 2, 0, 1)],
+        np.array([s, open_leaf]),
+    )
+    # Pure cycle CYC1 <-> CYC2 with both expanded and no exit => both dead ends.
+    expansions.add_layer(np.array([cyc1]), [(0, 3, 0, 0)], np.array([cyc2]))
+    expansions.add_layer(np.array([cyc2]), [(0, 4, 0, 0)], np.array([cyc1]))
+    # T has a solved route via S, plus alternatives to MIX_DEAD, MIX_OPEN, and CYC1.
+    expansions.add_layer(
+        np.array([t]),
+        [(0, 0, 0, 0), (0, 10, 1, 1), (0, 11, 2, 2), (0, 12, 3, 3)],
+        np.array([s, mix_dead, mix_open, cyc1]),
+    )
+    state = prepare_graph(expansions, ["S"])
+    stock_arr = np.array([s], dtype=np.int64)
+
+    opt = optimistically_solved_sids(expansions, stock_arr)
+    dead_mask = dead_end_sids(expansions, stock_arr)
+
+    assert bool(opt[s]) and not bool(dead_mask[s])
+    assert bool(opt[open_leaf]) and not bool(dead_mask[open_leaf])
+    assert bool(opt[mix_open]) and not bool(dead_mask[mix_open])
+    assert bool(dead_mask[dead])
+    assert bool(dead_mask[mix_dead])
+    assert bool(dead_mask[cyc1]) and bool(dead_mask[cyc2])
+
+    report = route_report(
+        t,
+        state,
+        select_solved_routes(t, state, limit=5),
+        price=DEFAULT_PRICE,
+        rule_label=lambda rule: f"rule {rule}",
+        max_depth=3,
+    )
+    step = report.routes[0].steps[0]
+    standings = {option.rule: option.standing for option in step.alternatives}
+    assert standings[10] == "dead-end"
+    assert standings[12] == "dead-end"
+    assert standings[11] == "unexplored"
+    assert step.dead_end_count == 2
+    assert step.unexplored.partly_explored == 1
+    assert step.unexplored.never_opened == 0
+    assert step.unexplored.expansions == 1  # MIX_OPEN was expanded
+    assert (
+        step.unexplored.open_leaves_within_depth == 1
+    )  # OPEN at depth 2 < max_depth 3
+    assert step.unexplored.open_leaves_at_horizon == 0
+
+
+def test_unexplored_effort_distinguishes_width_vs_depth_horizon() -> None:
+    """Open leaves at ``depth >= max_depth`` report depth-limited; shallower ones report width."""
+    expansions = Expansions(NumpyExpansionStore(), DictInterner())
+    t, s, deep1, deep2, shallow = expansions.intern(
+        ["T", "S", "DEEP1", "DEEP2", "SHALLOW"]
+    ).tolist()
+    expansions.add_layer(
+        np.array([t]),
+        [(0, 0, 0, 0), (0, 1, 1, 1), (0, 2, 2, 2)],
+        np.array([s, deep1, shallow]),
+    )
+    # DEEP1 (depth 1) expanded to DEEP2 (depth 2 == max_depth). SHALLOW (depth 1) never opened.
+    expansions.add_layer(np.array([deep1]), [(0, 3, 0, 0)], np.array([deep2]))
+    state = prepare_graph(expansions, ["S"])
+
+    report = route_report(
+        t,
+        state,
+        select_solved_routes(t, state, limit=5),
+        price=DEFAULT_PRICE,
+        rule_label=lambda rule: f"rule {rule}",
+        max_depth=2,
+    )
+    step = report.routes[0].steps[0]
+    assert step.unexplored.partly_explored == 2
+    assert step.unexplored.never_opened == 1
+    assert step.unexplored.expansions == 1
+    assert step.unexplored.open_leaves_within_depth == 1
+    assert step.unexplored.open_leaves_at_horizon == 1
+
+    from vertsy.route_alternatives import render_report_markdown
+
+    md = render_report_markdown(report)
+    assert (
+        "No routes found yet in 2 partly explored alternative(s) across 1 expansion(s)"
+        in md
+    )
+    assert "more width may help" in md
+    assert "more depth may help" in md
+
+
+def test_target_exploration_status_separates_dead_end_target_from_unexplored_target() -> (
+    None
+):
+    expansions = Expansions(NumpyExpansionStore(), DictInterner())
+    dead_target, child = expansions.intern(["DEAD_T", "CHILD"]).tolist()
+    expansions.add_layer(np.array([dead_target]), [(0, 0, 0, 0)], np.array([child]))
+    expansions.mark_expanded(np.array([child]))
+    state = prepare_graph(expansions, [])
+
+    status, exploration = target_exploration_status(dead_target, state, max_depth=4)
+    assert status == "dead-end"
+    assert exploration.expansions == 2
+
+    open_exp = Expansions(NumpyExpansionStore(), DictInterner())
+    open_target, leaf = open_exp.intern(["OPEN_T", "LEAF"]).tolist()
+    open_exp.add_layer(np.array([open_target]), [(0, 0, 0, 0)], np.array([leaf]))
+    open_state = prepare_graph(open_exp, [])
+
+    status2, exploration2 = target_exploration_status(
+        open_target, open_state, max_depth=4
+    )
+    assert status2 == "unexplored"
+    assert exploration2.expansions == 1
+    assert exploration2.open_leaves_within_depth == 1
+
+
+def test_convergent_route_uses_forward_postorder_and_forward_template_fallback() -> (
+    None
+):
+    """Step 1..N follow ``forward_steps`` postorder; paired forward templates display, unpaired degrade."""
+    expansions = Expansions(NumpyExpansionStore(), DictInterner())
+    t, i1, i2, s1, s2 = expansions.intern(["T", "I1", "I2", "S1", "S2"]).tolist()
+    expansions.add_layer(
+        np.array([t]), [(0, 30, 0, 0), (0, 30, 0, 1)], np.array([i1, i2])
+    )
+    expansions.add_layer(np.array([i1]), [(0, 10, 0, 0)], np.array([s1]))
+    expansions.add_layer(np.array([i2]), [(0, 20, 0, 0)], np.array([s2]))
+    state = prepare_graph(expansions, ["S1", "S2"])
+
+    fwd = {
+        30: (
+            ForwardTemplateInfo(
+                code="FWD 30",
+                classification="Final coupling",
+                smarts="I1.I2>>T",
+                requires=("pd-catalyst",),
+                typical_yield=0.80,
+            ),
+        )
+    }
+    report = route_report(
+        t,
+        state,
+        select_solved_routes(t, state, limit=1),
+        price=DEFAULT_PRICE,
+        rule_label=lambda rule: f"Retro {rule}",
+        forward_templates=fwd,
+    )
+    steps = report.routes[0].steps
+    assert [(s.index, s.product, s.chosen.rule) for s in steps] == [
+        (1, "I1", 10),
+        (2, "I2", 20),
+        (3, "T", 30),
+    ]
+    from vertsy.route_alternatives import render_report_markdown
+
+    md = render_report_markdown(report)
+    assert "### Step 1: Retro 10" in md
+    assert "no paired forward template" in md
+    assert "### Step 3: Final coupling" in md
+    assert "**Forward template:** `FWD 30`" in md
+    assert "requires pd-catalyst" in md
+
+
+def test_legacy_json_with_retro_steps_and_unsolved_still_loads() -> None:
+    """Older ``alternatives.jsonl`` files remain readable via ``report_from_json``."""
+    from vertsy.route_alternatives import report_from_json
+
+    data = asdict(report_of(*graph()))
+    for route in data["routes"]:
+        route["retro_steps"] = route.pop("steps")
+        for step in route["retro_steps"]:
+            step.pop("unexplored", None)
+            step.pop("dead_end_count", None)
+            for alt in step["alternatives"]:
+                if alt["standing"] == "unexplored":
+                    alt["standing"] = "unsolved"
+
+    reloaded = report_from_json(data)
+    assert len(reloaded.routes[0].steps) == 1
+    assert any(
+        alt.standing == "unexplored" for alt in reloaded.routes[0].steps[0].alternatives
     )
