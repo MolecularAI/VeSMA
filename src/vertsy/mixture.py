@@ -228,6 +228,7 @@ def expected_mixture(
 
     seen = {target_key}
     declared = False
+    collected: list[tuple[PeakKind, str, list[CMol], list[Hashable], bool]] = []
     for kind, group in (
         ("same reaction, another site", same_reaction),
         ("another reaction, same site", same_site),
@@ -267,26 +268,33 @@ def expected_mixture(
                 # nearest the target's composition got that case right and was still a guess at
                 # something unknowable.
                 makes_target = target_key in identities
-                for component, identity in zip(components, identities, strict=True):
-                    if identity == target_key:
-                        # The intended reaction, reached by one of its own rules. Anything else in
-                        # the same outcome is a *declared* by-product of it, and a declaration
-                        # beats the balance below.
-                        declared = declared or len(components) > 1
-                        continue
-                    if identity in seen:
-                        continue
-                    seen.add(identity)
-                    found.append(
-                        peak(
-                            "by-product" if makes_target else kind,
-                            composition(component),
-                            charge=net_charge(component),
-                            smiles=render(component),
-                            source=label,
-                            product_counts=product_counts,
-                        )
-                    )
+                collected.append((kind, label, components, identities, makes_target))
+
+    # Process outcomes that reach the intended target first so declared by-products are recorded
+    # as "by-product" before regioisomer or competitor outcomes (whose match order is arbitrary)
+    # can claim the exact same co-product (e.g., succinimide, ZnBrCl, H2O) as a side-product.
+    collected.sort(key=lambda entry: not entry[4])
+    for kind, label, components, identities, makes_target in collected:
+        for component, identity in zip(components, identities, strict=True):
+            if identity == target_key:
+                # The intended reaction, reached by one of its own rules. Anything else in
+                # the same outcome is a *declared* by-product of it, and a declaration
+                # beats the balance below.
+                declared = declared or len(components) > 1
+                continue
+            if identity in seen:
+                continue
+            seen.add(identity)
+            found.append(
+                peak(
+                    "by-product" if makes_target else kind,
+                    composition(component),
+                    charge=net_charge(component),
+                    smiles=render(component),
+                    source=label,
+                    product_counts=product_counts,
+                )
+            )
     # The step's own balance, which needs no template: what the pot held minus what it made. Used
     # only where no rule declared one, because the two are accounts of the same leaving group and
     # the declaration is the better account -- a reductive amination's balance can only see the

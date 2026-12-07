@@ -385,3 +385,23 @@ def test_a_rule_that_misses_the_target_claims_no_product_among_its_components() 
     assert kinds["HCl"] == "same reaction, another site"
     # Nothing is a by-product, because a by-product is a by-product *of the intended reaction*.
     assert not [one for one in peaks if one.kind == "by-product"]
+
+
+def test_regioisomer_match_order_does_not_mislabel_declared_byproduct() -> None:
+    """When a paired forward rule hits two sites, the shared co-product is a by-product regardless
+    of which site's outcome the matcher emitted first."""
+    nbs_benzylic = (
+        "([c:1]-[CH3:2]).(O=C1CCC(=O)N1Br)>>([c:1]-[CH2:2]-Br).(O=C1CCC(=O)N1)"
+    )
+    peaks = expected_mixture(
+        "Cc1nc(N)nc(Cl)c1CBr",
+        ["O=C1CCC(=O)N1Br", "Cc1nc(N)nc(Cl)c1C"],
+        same_reaction=(rule("FWD MC 84a", nbs_benzylic),),
+        key=identity,
+        render=render,
+    )
+    by_formula = {one.formula: one.kind for one in peaks if one.kind != "product"}
+    assert by_formula["C4H5NO2"] == "by-product"
+    assert [one for one in peaks if one.kind == "same reaction, another site"] == [
+        next(one for one in peaks if one.isobaric)
+    ]
