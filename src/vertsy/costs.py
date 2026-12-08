@@ -48,6 +48,7 @@ __all__ = [
     "Factor",
     "Factors",
     "by_rule",
+    "compose_substrate",
     "compounded",
     "constant_step",
     "cost_of_factor",
@@ -55,6 +56,7 @@ __all__ = [
     "extra_steps",
     "factor_of_cost",
     "flat",
+    "forbidden",
     "graded",
     "Table",
     "lowest_rule",
@@ -588,6 +590,79 @@ def compounded(
         outcomes=measured(tables, channels),
         uniform=False,
     )
+
+
+def forbidden(
+    price: StepPrice,
+    tables: Mapping[str, Table],
+    channels: Sequence[str] = ("vetoed",),
+) -> StepPrice:
+    """Price any application with a positive verdict on ``channels`` at ``math.inf`` (tropical zero).
+
+    Algebraic composition of a hard wall into the min-plus / bottleneck semiring without deleting
+    the edge from :class:`vertsy.expansions.Expansions`:
+
+    - Under ``otimes`` (``+`` or ``max``), ``inf`` annihilates the condemned application in both
+      inside and outside valuations.
+    - Under ``oplus`` (``min``), a precursor reached *only* through condemned applications carries
+      outside context ``inf`` and is never selected for expansion, while a precursor also reached
+      through a clean application keeps its finite context and is expanded normally.
+    - Because the condemned application remains in the hypergraph with its verdict channel,
+      downstream route reports can inspect and explain every blocked disconnection without any
+      side-channel log.
+
+    Only strictly positive counts (``count > 0``) forbid; ``0`` (``CLEAR``) and ``-1``
+    (``UNPROBED`` / ``UNEXAMINED``) delegate transparently to ``price``.
+    """
+    watched = tuple(channels)
+    if not watched:
+        return price
+    existing = price.channels
+    added = tuple(channel for channel in watched if channel not in existing)
+    merged = existing + added
+    positions = tuple(merged.index(channel) for channel in watched)
+    existing_count = len(existing)
+    base_charge = price.charge
+
+    def charge(rule: int, counts: Counts) -> float:
+        for pos in positions:
+            if counts[pos] > 0:
+                return math.inf
+        return base_charge(rule, counts[:existing_count])
+
+    if added:
+        base_outcomes = price.outcomes
+        extra_outcomes = measured(tables, added)
+
+        def outcomes(rule: int, precursors: tuple[int, ...]) -> Counts:
+            return base_outcomes(rule, precursors) + extra_outcomes(rule, precursors)
+
+    else:
+        outcomes = price.outcomes
+
+    return StepPrice(
+        base=price.base,
+        charge=charge,
+        channels=merged,
+        outcomes=outcomes,
+        uniform=False,
+    )
+
+
+def compose_substrate(*substrates: Substrate | None) -> Substrate | None:
+    """Compose zero or more :data:`Substrate` transforms left-to-right (monoid with ``None``)."""
+    live = tuple(step for step in substrates if step is not None)
+    if not live:
+        return None
+    if len(live) == 1:
+        return live[0]
+
+    def composed(price: StepPrice, tables: Mapping[str, Table]) -> StepPrice:
+        for step in live:
+            price = step(price, tables)
+        return price
+
+    return composed
 
 
 def selective(

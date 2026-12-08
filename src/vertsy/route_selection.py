@@ -14,12 +14,13 @@ import math
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, partial
 from itertools import count
 
 from .core import K
 from .costs import (
     StepPrice,
+    application_price,
     constant_step,
     cost_of_factor,
     factor_of_cost,
@@ -216,7 +217,7 @@ def typical_application(
     the same number -- which is why this was invisible until a base varied, and why swapping to it
     changes no recorded measurement.
     """
-    costs = application_costs(state, cost)
+    costs = [value for value in application_costs(state, cost) if math.isfinite(value)]
     return costs[len(costs) // 2] if costs else math.inf
 
 
@@ -408,7 +409,9 @@ def select_solved_routes(
     if depth_slack < 0 or cost_slack < 0.0 or not math.isfinite(cost_slack):
         raise ValueError("route slacks must be non-negative and finite")
     stock_weight = stock_factor if stock_factor is not None else lambda key: 1.0
-    shortest = minimum_route_depth(target, state)
+    shortest = minimum_route_depth(
+        target, state, step_cost=partial(application_price, price)
+    )
     if shortest is None:
         return RouteSelection((), 0, 0, False, None, None)
     if target in state.stock_sids:
@@ -452,8 +455,13 @@ def select_solved_routes(
     @cache
     def applications(product: int) -> tuple[tuple[int, tuple[int, ...]], ...]:
         # Memoised here, computed by the module-level `disconnections` so the report explains
-        # exactly the alternatives this function chose among.
-        return disconnections(state, step_log_cost, product)
+        # the same disconnections; steps priced at `math.inf` (e.g. forbidden by a veto) are
+        # excluded from route selection while remaining visible to `route_alternatives`.
+        return tuple(
+            step
+            for step in disconnections(state, step_log_cost, product)
+            if math.isfinite(step_log_cost(*step))
+        )
 
     # Annotate each molecule and remaining depth with the cheapest total cost, and -- separately --
     # the fewest reactions. Both are memoized on `(product, depth_left)`, and the budget is what
@@ -539,7 +547,10 @@ def select_solved_routes(
     # The slack is counted in a *typical* step and the work bound in the *cheapest* one. They are
     # the same number under a uniform price, and must not be under a per-rule one: a single
     # well-curated template would otherwise shrink the detour budget for every route in the graph.
-    max_cost = best_plan(target, max_depth) + cost_slack * typical_step
+    best_total = best_plan(target, max_depth)
+    if not math.isfinite(best_total):
+        return RouteSelection((), 0, 0, False, shortest, int(best_shortest))
+    max_cost = best_total + cost_slack * typical_step
     max_reactions = int(max_cost / cheapest_step) if cheapest_step > 0.0 else 0
 
     def bound(partial: PartialRoute) -> tuple[float, float, float]:

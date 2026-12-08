@@ -10,6 +10,7 @@ Rendering uses Jinja2 from the optional ``vesma[paper]`` dependencies.
 from __future__ import annotations
 
 import json
+import math
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import asdict
@@ -208,7 +209,7 @@ def format_option_facts(
         facts.append(f"{label} {', '.join(option.vetoes_fired)}")
     if rule_yield is not None:
         facts.append(f"yield {rule_yield:.2f}")
-    if not is_chosen and option.cost_delta != 0.0:
+    if not is_chosen and option.cost_delta != 0.0 and math.isfinite(option.cost_delta):
         facts.append(f"{option.cost_delta:+.3f}")
 
     channel_set = set(channels)

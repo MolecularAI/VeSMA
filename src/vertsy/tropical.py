@@ -42,6 +42,7 @@ from .metrics import TROPICAL, GraphState, Outside, Valuation
 __all__ = [
     "Shape",
     "TropicalValuation",
+    "has_finite_route",
     "inside_table",
     "row_outcomes",
     "bottleneck_leaf_scores",
@@ -384,7 +385,9 @@ def outside_table(
         reachable = np.isfinite(below)
         # An application is live only if its product is reachable, its template is affordable,
         # and every precursor of it is. Anything else contributes nothing to any precursor.
-        dead = np.add.reduceat((~reachable).astype(np.int64), shape.app_indptr[:-1]) > 0
+        dead = (
+            np.add.reduceat((~reachable).astype(np.int64), shape.app_indptr[:-1]) > 0
+        ) | ~np.isfinite(shape.app_cost)
         if aggregate is np.add:
             # Leave-one-out by subtraction: the application's total less the precursor's own value.
             # `below` is finite wherever `base` is, so no infinity is ever subtracted from another;
@@ -581,6 +584,37 @@ def bottleneck_leaf_scores(
     totals[:, stock | expanded] = np.inf
     best = totals.min(axis=0)
     return {int(sid): float(best[sid]) for sid in np.flatnonzero(np.isfinite(best))}
+
+
+def has_finite_route(
+    target: int,
+    state: GraphState[K],
+    value: TropicalValuation,
+    *,
+    max_depth: int,
+) -> bool:
+    """Whether ``target`` has a solved route to stock whose priced cost is finite.
+
+    Fast-paths in O(1) whenever ``state.is_solved(target)`` is False or every application in the
+    already-built ``Shape`` is finite. When some applications are priced at ``TROPICAL.zero``
+    (e.g. forbidden by a veto), evaluates one solved-only inside pass over ``value.shape`` so a
+    vetoed shortcut to stock never masquerades as a valid solution.
+    """
+    if not state.is_solved(target):
+        return False
+    shape = value.shape
+    if not shape.applications or bool(np.all(np.isfinite(shape.app_cost))):
+        return True
+    stock, expanded = masks_of(state, shape.sid_count)
+    solved_inside = inside_table(
+        shape,
+        leaf=np.full(shape.sid_count, TROPICAL.zero, dtype=np.float64),
+        stock=stock,
+        expanded=expanded,
+        max_depth=max_depth,
+        aggregate=AGGREGATIONS[value.conjoin],
+    )
+    return bool(np.isfinite(solved_inside[max_depth, target]))
 
 
 def open_leaf_totals(

@@ -1351,11 +1351,17 @@ def precursor_set_recovered(
     return full in target_masks
 
 
-def minimum_route_depth(target: int, state: GraphState[K]) -> int | None:
+def minimum_route_depth(
+    target: int,
+    state: GraphState[K],
+    *,
+    step_cost: Callable[[SidStep], float] | None = None,
+) -> int | None:
     """Shallowest solved route depth for ``target`` (``None`` if unsolved).
 
     One value per product (O(edges)). A product reachable only through a cycle yields no finite
-    route through itself, so it contributes ``None``.
+    route through itself, so it contributes ``None``. When ``step_cost`` is supplied, applications
+    priced at ``TROPICAL.zero`` (non-finite, e.g. forbidden by a veto) are excluded.
 
     This is the bottleneck semiring — ``oplus`` is ``min`` and ``otimes`` is ``max``, with each
     application adding one — since a route's depth is set by its deepest branch rather than by
@@ -1382,7 +1388,10 @@ def minimum_route_depth(target: int, state: GraphState[K]) -> int | None:
         improved = False
         for product in order:
             best: int | None = None
-            for _, precursor_sids in state.applications(product):
+            for step in state.applications(product):
+                if step_cost is not None and not math.isfinite(step_cost(step)):
+                    continue
+                _, precursor_sids = step
                 deepest = 0
                 for precursor in precursor_sids:
                     child = (

@@ -79,13 +79,16 @@ from vertsy.costs import (
     Penalties,
     StepPrice,
     Substrate,
+    application_price,
     banded,
     by_rule,
+    compose_substrate,
     compounded,
     constant_step,
     cost_of_factor,
     doubted,
     flat,
+    forbidden,
     graded,
     rule_price,
     selective,
@@ -114,6 +117,7 @@ from vertsy.heuristics import zero_heuristic
 from vertsy.interner import DictInterner
 from vertsy.metrics import (
     GraphState,
+    minimum_route_depth,
     precursor_route_counts_by_first_disconnection,
     precursor_route_depth_profile,
     prepare_graph,
@@ -434,7 +438,7 @@ VETO_TAG_VOCABULARY = TEMPLATES / "template-tag-vocabulary.csv"
 # which is the composition order `vertsy.filters` argues for -- a hand-written row states how often
 # it *would* fire, over a real sweep, before it earns the right to remove anything. `refuse`
 # enforces it, and changes which routes exist.
-VETOES = os.environ.get("AOSTAR_HOST_VETOES", "").strip() or "withhold"
+VETOES = os.environ.get("AOSTAR_HOST_VETOES", "").strip() or "forbid"
 #: Whether the run *asked* for that mode or inherited it from the default above.
 #:
 #: It decides what to do with an arm that cannot screen: the rdkit arm holds RDKit molecules and
@@ -466,7 +470,7 @@ VETOES_REQUESTED = bool(os.environ.get("AOSTAR_HOST_VETOES", "").strip())
 # report them -- the application never reaches the store -- and `validate` cannot either, since
 # that mode writes no veto columns during the search at all. What it withholds is the
 # recommendation, not the chemistry.
-VETO_MODES = ("off", "measure", "refuse", "validate", "withhold")
+VETO_MODES = ("off", "measure", "refuse", "validate", "withhold", "forbid")
 # Cross-tabulate the veto verdict against the competitor count, per veto row. Off by default
 # because it costs a column per row and answers one question: whether a row condemns chemistry the
 # competitor channel already finds, and so could be priced there instead of refused here.
@@ -1499,15 +1503,22 @@ def substrate_of() -> Substrate | None:
     which is the thing the comment beside `route_price` has always promised and which a second
     hand-rolled `selective` call would quietly break.
     """
-    if not FORWARD_PROBE:
-        return None
-    if PRICE == "yield":
-        factors = factors_of(
-            YIELD_SITES, YIELD_COMPETITORS, SEVERITY_PRICE, YIELD_CONSTRUCTIVE
-        )
-        return None if factors is None else partial(compounded, factors=factors)
-    penalties = penalties_of(PENALTY_SITES, PENALTY_COMPETITORS)
-    return None if penalties is None else partial(selective, penalties=penalties)
+    base: Substrate | None = None
+    if FORWARD_PROBE:
+        if PRICE == "yield":
+            factors = factors_of(
+                YIELD_SITES, YIELD_COMPETITORS, SEVERITY_PRICE, YIELD_CONSTRUCTIVE
+            )
+            base = None if factors is None else partial(compounded, factors=factors)
+        else:
+            penalties = penalties_of(PENALTY_SITES, PENALTY_COMPETITORS)
+            base = (
+                None if penalties is None else partial(selective, penalties=penalties)
+            )
+    veto_wall: Substrate | None = (
+        partial(forbidden, channels=("vetoed",)) if VETOES == "forbid" else None
+    )
+    return compose_substrate(base, veto_wall)
 
 
 def penalties_of(sites: str, competitors: str) -> Penalties | None:
@@ -4445,10 +4456,11 @@ def run_target(
     validate: Callable[[SidRoute], str | None] | None = None
     if VETOES == "validate":
         validate = route_validator(arm, expansions, smiles)
-    elif VETOES == "withhold":
+    elif VETOES in ("withhold", "forbid"):
         # The same question, asked of the column the search already filled rather than of a
-        # replay: no molecules, no screen, one dict lookup a step. It refuses for the row the
-        # report prints beside it, because both go through `fired_vetoes`.
+        # replay: no molecules, no screen, one dict lookup a step. Under `forbid`, `forbidden`
+        # already excludes vetoed steps in `StepPrice`, and this validator acts as an exact
+        # step-keyed backstop for any product-side veto collision on `(precursors, rule)`.
         validate = stored_veto_validator(state)
     if substrate is not None:
         # The same shape over the same measurements, composed from the same place the search
@@ -4497,6 +4509,9 @@ def run_target(
             validate=validate,
         )
 
+    unpriced_price = constant_step(cost_of_factor(ROUTE_STEP_FACTOR))
+    if VETOES == "forbid":
+        unpriced_price = forbidden(unpriced_price, state.outcomes, ("vetoed",))
     unpriced = (
         timed(phases, "selection_unpriced", select_solved_routes)(
             target_sid,
@@ -4504,13 +4519,13 @@ def run_target(
             limit=ROUTE_REPORT_CAP,
             depth_slack=ROUTE_DEPTH_SLACK,
             cost_slack=ROUTE_COST_SLACK,
-            price=constant_step(cost_of_factor(ROUTE_STEP_FACTOR)),
+            price=unpriced_price,
             candidate_limit=ROUTE_CANDIDATE_LIMIT,
             state_limit=ROUTE_STATE_LIMIT,
             diversity_cutoff=ROUTE_DIVERSITY_CUTOFF,
             validate=validate,
         )
-        if selected is not None and substrate is not None
+        if selected is not None and substrate is not None and FORWARD_PROBE
         else None
     )
     # One search, several prices. The baseline is the *unpriced* report, so each shape's entry
@@ -4666,7 +4681,12 @@ def run_target(
     return TargetResult(
         backend=arm.backend,
         target=smiles,
-        solved=state.is_solved(target_sid),
+        solved=(
+            minimum_route_depth(
+                target_sid, state, step_cost=partial(application_price, route_price)
+            )
+            is not None
+        ),
         seconds=elapsed,
         width=width,
         pass_limit=passes,
@@ -5325,7 +5345,15 @@ def test_bench_host_aostar(benchmark: Any) -> None:
             f"({', '.join(veto.code for veto in vetoes.table)}) in scope for "
             f"{vetoes.scoped_rules} of {len(library.sources)} compiled templates; "
             f"mode={VETOES}"
-            + ("" if vetoes.refuse else " -- measured, nothing refused"),
+            + (
+                ""
+                if vetoes.refuse
+                else (
+                    " -- priced at +inf (TROPICAL.zero)"
+                    if VETOES == "forbid"
+                    else " -- measured, nothing refused"
+                )
+            ),
             flush=True,
         )
 

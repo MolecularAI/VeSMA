@@ -512,9 +512,12 @@ only say "clean" or "impossible".
 multiplier -- can charge for it exactly as it charges a selectivity count. What a row declares here
 is which of the two consumers reads it, and the two never mix in one column.
 
-Infinity is the wrong encoding of a wall and is not offered. A refused disconnection never enters
-the store, never gets valued and never competes for a width slot; an infinitely-priced one is
-expanded first and rejected after, and pollutes every sum it reaches.
+Walls compose either by dropping the edge at match time (:func:`refused`) or algebraically by
+pricing the verdict channel at ``TROPICAL.zero`` (``math.inf``) via :func:`vertsy.costs.forbidden`.
+In the tropical inside/outside fold, an infinitely-priced application annihilates itself under
+``otimes`` so precursors reached only through vetoed steps carry outside context ``inf`` and are
+never expanded, while the condemned edge stays in the hypergraph so reports can name every blocked
+disconnection directly.
 """
 
 type Screen[M] = Callable[[MoleculeBatch[M], Sequence[tuple[int, int]]], np.ndarray]

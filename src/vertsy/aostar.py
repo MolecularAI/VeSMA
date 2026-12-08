@@ -34,6 +34,7 @@ from .store import SidStep
 from .tropical import (
     TropicalValuation,
     bottleneck_leaf_scores,
+    has_finite_route,
     open_leaf_totals,
     tropical_valuation,
 )
@@ -192,6 +193,29 @@ class Select(Protocol[K]):
         limit: int,
         price: StepPrice,
     ) -> list[int]: ...
+
+
+def is_priced_solved(
+    target: int,
+    state: GraphState[K],
+    value: Valuation[float],
+    *,
+    max_depth: int,
+    price: StepPrice,
+) -> bool:
+    """Whether ``target`` has a solved route to stock with finite cost under ``price``."""
+    if not state.is_solved(target):
+        return False
+    if isinstance(value, TropicalValuation):
+        return has_finite_route(target, state, value, max_depth=max_depth)
+    solved_value = valuation(
+        state,
+        TROPICAL,
+        leaf_value=lambda _: TROPICAL.zero,
+        step_cost=partial(application_price, price),
+        conjoin=value.conjoin,
+    )
+    return solved_value.node(target, max_depth) < TROPICAL.zero
 
 
 def descent_leaves(
@@ -467,7 +491,9 @@ def committed_application_leaves(
                 commitment = best if best_value != TROPICAL.zero else None
 
         branches: list[list[int]] = []
-        if commitment is not None and not state.is_solved(target):
+        if commitment is not None and not is_priced_solved(
+            target, state, value, max_depth=max_depth, price=price
+        ):
             branches = [
                 descent_leaves(
                     precursor,
@@ -669,7 +695,7 @@ def anytime_step(
         # Advance *after* selecting: the valuation in hand was folded under the current cost, so
         # switching mid-pass would rank leaves by a value computed in a different algebra. The new
         # cost takes effect at the next pass's fold, which keeps every pass internally consistent.
-        if state.is_solved(target):
+        if is_priced_solved(target, state, value, max_depth=max_depth, price=price):
             schedule[0] = relaxed
         return chosen
 
@@ -967,7 +993,12 @@ def aostar(
         # Off by default: the anytime schedule's whole point is that a first solution is not the
         # last word, and every benchmark here measures the full budget. A caller that only wants a
         # solved/unsolved verdict -- a template-coverage sweep, say -- wants the opposite.
-        if stop_when_solved and state.is_solved(target_sid):
+        if (
+            stop_when_solved
+            and substrate is None
+            and price.uniform
+            and state.is_solved(target_sid)
+        ):
             break
         # A substrate-aware price has to be composed here rather than by the caller, because what it
         # reads is a property of the graph and the graph is rebuilt every pass. A measurement taken
@@ -980,6 +1011,10 @@ def aostar(
             price=pass_price,
             max_depth=max_depth,
         )
+        if stop_when_solved and is_priced_solved(
+            target_sid, state, estimated_value, max_depth=max_depth, price=pass_price
+        ):
+            break
         selected = select(
             target_sid,
             state,

@@ -456,13 +456,18 @@ def classify_standing(
     precursors: tuple[int, ...],
     cost_delta: float,
 ) -> Standing:
-    """Classify one alternative against the step that was taken. Order is the precedence."""
+    """Classify one alternative against the step that was taken. Order is the precedence.
+
+    ``vetoed`` takes precedence over ``unexplored`` and ``dead-end``: when vetoes are priced at
+    ``TROPICAL.zero`` (``math.inf``) during search, a condemned step's precursors are intentionally
+    never expanded, so the veto — not lack of exploration — is why that step was skipped.
+    """
+    if vetoes:
+        return "vetoed"
     if any(is_dead_sid(dead_ends, precursor) for precursor in precursors):
         return "dead-end"
     if any(not state.is_solved(precursor) for precursor in precursors):
         return "unexplored"
-    if vetoes:
-        return "vetoed"
     for channel, label in (
         ("sites", "competing-sites"),
         ("competitors", "competing-reaction"),
