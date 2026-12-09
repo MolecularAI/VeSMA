@@ -58,7 +58,7 @@ import numpy as np
 import pytest
 
 from tests.datadirs import external_data_root
-from tests.vertsy.paper_provenance import source_artifact
+from tests.vertsy.paper_provenance import host_slug, paper_provenance, source_artifact
 from tests.vertsy.paroutes_reference import (
     load_route_template_rows,
     route_recovery_rule_index_from_rows,
@@ -5423,6 +5423,8 @@ def test_bench_host_aostar(benchmark: Any) -> None:
     benchmark.extra_info.update(
         {
             "experiment": "host-aostar-anytime",
+            "host": host_slug(),
+            "provenance": paper_provenance(probe_metal_backend=("metal" in chosen)),
             "select": "committed-application+global",
             "backends": chosen,
             "rule_sets": tuple(name for name, _ in rule_sets),

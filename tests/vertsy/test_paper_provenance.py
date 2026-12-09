@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 
 from tests.vertsy.paper_provenance import (
+    paper_provenance,
     parse_core_breakdown,
     parse_ioreg_gpu_core_count,
     parse_system_profiler,
@@ -80,3 +81,12 @@ def test_software_provenance_records_exact_package_versions() -> None:
     assert software["rdkit"]["available"] is True
     assert software["rdkit"]["version"]
     assert software["rdkit"]["rdkit_version"]
+
+
+def test_paper_provenance_includes_host_type_and_software() -> None:
+    prov = paper_provenance(probe_metal_backend=False)
+
+    assert prov["host_type"]
+    assert prov["cpu"]["model"]
+    assert prov["software"]["vesma"]
+    assert prov["software"]["numpy"]

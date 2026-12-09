@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 __all__ = [
+    "host_slug",
     "paper_provenance",
     "parse_core_breakdown",
     "parse_ioreg_gpu_core_count",
@@ -66,6 +67,7 @@ def sha256_file(path: Path) -> str:
 def paper_provenance(*, probe_metal_backend: bool = False) -> dict[str, Any]:
     return {
         "recorded_at_utc": datetime.now(UTC).isoformat(),
+        "host_type": host_slug(),
         "host_label": os.environ.get("BENCH_HOST_LABEL", ""),
         "command": [Path(sys.argv[0]).name, *sys.argv[1:]],
         "git": git_provenance(),
@@ -83,6 +85,7 @@ def paper_provenance(*, probe_metal_backend: bool = False) -> dict[str, Any]:
         },
         "cpu": cpu_provenance(),
         "environment": benchmark_environment(),
+        "software": software_provenance(),
         "rdkit": rdkit_provenance(),
         "cuda": cuda_provenance(),
         "metal": metal_provenance(probe_backend=probe_metal_backend),

@@ -70,7 +70,7 @@ from tests.vertsy.bench_host_aostar import (
     stock_slices,
     template_rows,
 )
-from tests.vertsy.paper_provenance import host_slug, source_artifact
+from tests.vertsy.paper_provenance import host_slug, paper_provenance, source_artifact
 from vertsy.aostar import (
     anytime_step,
     aostar,
@@ -331,6 +331,8 @@ def test_bench_template_gaps() -> None:
 
     manifest = {
         "experiment": "template-gaps-ladder",
+        "host": host_slug(),
+        "provenance": paper_provenance(probe_metal_backend=(backend == "metal")),
         "backend": backend,
         "rule_sets": tuple(name for name, _ in rule_sets),
         "rule_set_contributions": library.source_counts,
