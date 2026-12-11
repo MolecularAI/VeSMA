@@ -108,7 +108,7 @@ make bench-route-pipeline \
   AOSTAR_HOST_TARGET_LIMIT=10 \
   AOSTAR_HOST_TARGET_OFFSET=0 \
   AOSTAR_HOST_TARGETS_FILE=tests/data/external/paroutes/processed/n1-targets.smi.gz \
-  AOSTAR_HOST_RULE_SET=medchem,protecting-groups,hartenfeller \
+  AOSTAR_HOST_RULE_SET=medchem \
   AOSTAR_HOST_STOCK=enamine-annotated,common-reagents \
   AOSTAR_HOST_EFFORTS=16x8 \
   AOSTAR_HOST_BACKENDS=metal \

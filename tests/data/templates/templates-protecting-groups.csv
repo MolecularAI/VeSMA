@@ -1,35 +1,35 @@
 template_code,retro_template,classification
-PG 1,[N:1]-[C](=[O])-[O]-[C]([CH3])([CH3])[CH3]>>([N:1]).(CC(C)(C)OC(=O)OC(=O)OC(C)(C)C),Boc carbamate on nitrogen
-PG 2,[N:1]-[C](=[O])-[O]-[CH2]-c1ccccc1>>([N:1]).(ClC(=O)OCc1ccccc1),Cbz carbamate on nitrogen
-PG 3,[N:1]-[C](=[O])-[O]-[CH2]-[CH]1-c2ccccc2-c2ccccc21>>([N:1]).(ClC(=O)OCC1c2ccccc2-c2ccccc21),Fmoc carbamate on nitrogen
-PG 4,[N:1]1-[C](=[O])-c2ccccc2-[C]1=[O]>>([N:1]).(O=C1OC(=O)c2ccccc21),Phthalimide on nitrogen (Gabriel)
-PG 5,[O:1]-[Si:2](-[*:3])(-[*:4])-[*:5]>>[O:1].[Cl]-[Si:2](-[*:3])(-[*:4])-[*:5],"Silyl ether on oxygen, any silyl group (TMS, TBS, TBDPS, TIPS)"
-PG 7,[O:1]-[CH]1-[O]-[CH2]-[CH2]-[CH2]-[CH2]1>>([O:1]).(C1=COCCC1),THP ether
-PG 8,[O:1]-[C:2](-[c:3])(-[c:4])-[c:5]>>[O:1].[Cl]-[C:2](-[c:3])(-[c:4])-[c:5],"Triaryl-methyl ether on oxygen (trityl, dimethoxytrityl)"
-PG 9,[O:1]1-[CH](-c2ccccc2)-[O:2]-[C:3]-[C:4]-[C:5]-1>>([O:1]-[C:5]-[C:4]-[C:3]-[O:2]).(O=Cc1ccccc1),"Benzylidene acetal, 1,3-diol"
-PG 10,[O:1]1-[CH](-c2ccccc2)-[O:2]-[C:3]-[C:4]-1>>([O:1]-[C:4]-[C:3]-[O:2]).(O=Cc1ccccc1),"Benzylidene acetal, 1,2-diol"
-PG 11,[O:1]1-[C](-[CH3])(-[CH3])-[O:2]-[C:3]-[C:4]-1>>([O:1]-[C:4]-[C:3]-[O:2]).(CC(C)=O),"Acetonide, 1,2-diol"
-PG 12,[O:1]1-[C](-[CH3])(-[CH3])-[O:2]-[C:3]-[C:4]-[C:5]-1>>([O:1]-[C:5]-[C:4]-[C:3]-[O:2]).(CC(C)=O),"Acetonide, 1,3-diol"
-PG 9r,[OX2H1:1]-[CX4:5]-[CX4:4]-[CX4:3]-[OX2H1:2]>>[O:1]1-[CH](-c2ccccc2)-[O:2]-[C:3]-[C:4]-[C:5]-1,"Benzylidene acetal added to a 1,3-diol"
-PG 10r,[OX2H1:1]-[CX4:4]-[CX4:3]-[OX2H1:2]>>[O:1]1-[CH](-c2ccccc2)-[O:2]-[C:3]-[C:4]-1,"Benzylidene acetal added to a 1,2-diol"
-PG 11r,[OX2H1:1]-[CX4:4]-[CX4:3]-[OX2H1:2]>>[O:1]1-[C](-[CH3])(-[CH3])-[O:2]-[C:3]-[C:4]-1,"Acetonide added to a 1,2-diol"
-PG 12r,[OX2H1:1]-[CX4:5]-[CX4:4]-[CX4:3]-[OX2H1:2]>>[O:1]1-[C](-[CH3])(-[CH3])-[O:2]-[C:3]-[C:4]-[C:5]-1,"Acetonide added to a 1,3-diol"
+PG 1,[N:1]-[C:2](=[O:3])-[O:4]-[C:5]([CH3:6])([CH3:7])[CH3:8]>>([N:1]).([C:5]([CH3:6])([CH3:7])([CH3:8])-[O:4]-[C:2](=[O:3])-O-C(=O)-O-C(C)(C)C),Boc carbamate on nitrogen
+PG 2,[N:1]-[C:2](=[O:3])-[O:4]-[CH2:5]-[c:6]1:[cH1:7]:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:1>>([N:1]).([Cl]-[C:2](=[O:3])-[O:4]-[CH2:5]-[c:6]1:[cH1:7]:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:1),Cbz carbamate on nitrogen
+PG 3,[N:1]-[C:2](=[O:3])-[O:4]-[CH2:5]-[CH1:6]1-[c:7]2:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:[c:12]:2-[c:13]2:[cH1:14]:[cH1:15]:[cH1:16]:[cH1:17]:[c:18]:2-1>>([N:1]).([Cl]-[C:2](=[O:3])-[O:4]-[CH2:5]-[CH1:6]1-[c:7]2:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:[c:12]:2-[c:13]2:[cH1:14]:[cH1:15]:[cH1:16]:[cH1:17]:[c:18]:2-1),Fmoc carbamate on nitrogen
+PG 4,[N:1]1-[C:2](=[O:3])-[c:4]2:[cH1:5]:[cH1:6]:[cH1:7]:[cH1:8]:[c:9]:2-[C:10]1=[O:11]>>([N:1]).([O:3]=[C:2]1-[O]-[C:10](=[O:11])-[c:9]2:[cH1:8]:[cH1:7]:[cH1:6]:[cH1:5]:[c:4]:2-1),Phthalimide on nitrogen (Gabriel)
+PG 5,[O:1]-[Si:2](-[*:3])(-[*:4])-[*:5]>>([O:1]).([Cl]-[Si:2](-[*:3])(-[*:4])-[*:5]),"Silyl ether on oxygen, any silyl group (TMS, TBS, TBDPS, TIPS)"
+PG 7,[O:1]-[CH1:2]1-[O:3]-[CH2:4]-[CH2:5]-[CH2:6]-[CH2:7]1>>([O:1]).([CH1:2]1=[CH1:7]-[CH2:6]-[CH2:5]-[CH2:4]-[O:3]1),THP ether
+PG 8,[O:1]-[C:2](-[c:3])(-[c:4])-[c:5]>>([O:1]).([Cl]-[C:2](-[c:3])(-[c:4])-[c:5]),"Triaryl-methyl ether on oxygen (trityl, dimethoxytrityl)"
+PG 9,[O:1]1-[CH1:6](-[c:7]2:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:[cH1:12]:2)-[O:2]-[C:3]-[C:4]-[C:5]-1>>([O:1]-[C:5]-[C:4]-[C:3]-[O:2]).([O]=[CH1:6]-[c:7]2:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:[cH1:12]:2),"Benzylidene acetal, 1,3-diol"
+PG 10,[O:1]1-[CH1:5](-[c:6]2:[cH1:7]:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:2)-[O:2]-[C:3]-[C:4]-1>>([O:1]-[C:4]-[C:3]-[O:2]).([O]=[CH1:5]-[c:6]2:[cH1:7]:[cH1:8]:[cH1:9]:[cH1:10]:[cH1:11]:2),"Benzylidene acetal, 1,2-diol"
+PG 11,[O:1]1-[C:5](-[CH3:6])(-[CH3:7])-[O:2]-[C:3]-[C:4]-1>>([O:1]-[C:4]-[C:3]-[O:2]).([CH3:6]-[C:5](-[CH3:7])=[O]),"Acetonide, 1,2-diol"
+PG 12,[O:1]1-[C:6](-[CH3:7])(-[CH3:8])-[O:2]-[C:3]-[C:4]-[C:5]-1>>([O:1]-[C:5]-[C:4]-[C:3]-[O:2]).([CH3:7]-[C:6](-[CH3:8])=[O]),"Acetonide, 1,3-diol"
+PG 9r,[OX2H1:1]-[CX4:5]-[CX4:4]-[CX4:3]-[OX2H1:2]>>([O:1]1-[CH](-c2ccccc2)-[O:2]-[C:3]-[C:4]-[C:5]-1).(O),"Benzylidene acetal added to a 1,3-diol"
+PG 10r,[OX2H1:1]-[CX4:4]-[CX4:3]-[OX2H1:2]>>([O:1]1-[CH](-c2ccccc2)-[O:2]-[C:3]-[C:4]-1).(O),"Benzylidene acetal added to a 1,2-diol"
+PG 11r,[OX2H1:1]-[CX4:4]-[CX4:3]-[OX2H1:2]>>([O:1]1-[C](-[CH3])(-[CH3])-[O:2]-[C:3]-[C:4]-1).(O),"Acetonide added to a 1,2-diol"
+PG 12r,[OX2H1:1]-[CX4:5]-[CX4:4]-[CX4:3]-[OX2H1:2]>>([O:1]1-[C](-[CH3])(-[CH3])-[O:2]-[C:3]-[C:4]-[C:5]-1).(O),"Acetonide added to a 1,3-diol"
 PG 1r,"[N;H1,H2:1]>>[N:1]-[C](=[O])-[O]-[C]([CH3])([CH3])[CH3]",Boc added to nitrogen
 PG 2r,"[N;H1,H2:1]>>[N:1]-[C](=[O])-[O]-[CH2]-c1ccccc1",Cbz added to nitrogen
 PG 3r,"[N;H1,H2:1]>>[N:1]-[C](=[O])-[O]-[CH2]-[CH]1-c2ccccc2-c2ccccc21",Fmoc added to nitrogen
 PG 4r,[N;H2:1]>>([N:1]1-[C](=[O])-c2ccccc2-[C]1=[O]).(NN),Phthalimide added to a primary amine
 PG 5r,[O;H1:1]>>([O:1]-[Si]([CH3])([CH3])-[C]([CH3])([CH3])[CH3]).([F-]).(O),TBS added to oxygen
-PG 6r,[O;H1:1]>>[O:1]-[Si](-c1ccccc1)(-c1ccccc1)-[C]([CH3])([CH3])[CH3],TBDPS added to oxygen
+PG 6r,[O;H1:1]>>([O:1]-[Si](-c1ccccc1)(-c1ccccc1)-[C]([CH3])([CH3])[CH3]).([F-]).(O),TBDPS added to oxygen
 PG 7r,[O;H1:1]>>[O:1]-[CH]1-[O]-[CH2]-[CH2]-[CH2]-[CH2]1,THP added to oxygen
-PG 8r,[O;H1:1]>>[O:1]-[C](-c1ccccc1)(-c1ccccc1)-c1ccccc1,Trityl added to oxygen
-PG 13,[O:1]-[C](=[O])-[CH3]>>([O:1]).(CC(=O)OC(C)=O),Acetate on oxygen
+PG 8r,[O;H1:1]>>([O:1]-[C](-c1ccccc1)(-c1ccccc1)-c1ccccc1).(O),Trityl added to oxygen
+PG 13,[O:1]-[C:2](=[O:3])-[CH3:4]>>([O:1]).([CH3:4]-[C:2](=[O:3])-O-C(C)=O),Acetate on oxygen
 PG 13r,[O;H1:1]>>([O:1]-[C](=[O])-[CH3]).(O),Acetate added to oxygen
-PG 14,[N:1]-[C](=[O])-[CH3]>>([N:1]).(CC(=O)OC(C)=O),Acetamide on nitrogen
+PG 14,[N:1]-[C:2](=[O:3])-[CH3:4]>>([N:1]).([CH3:4]-[C:2](=[O:3])-O-C(C)=O),Acetamide on nitrogen
 PG 14r,"[N;H1,H2:1]>>([N:1]-[C](=[O])-[CH3]).(O)",Acetamide added to nitrogen
-PG 15,[O:1]-[CH2]-c1ccccc1>>([O:1]).(BrCc1ccccc1),Benzyl ether on oxygen
+PG 15,[O:1]-[CH2:2]-[c:3]1:[cH1:4]:[cH1:5]:[cH1:6]:[cH1:7]:[cH1:8]:1>>([O:1]).([Br]-[CH2:2]-[c:3]1:[cH1:4]:[cH1:5]:[cH1:6]:[cH1:7]:[cH1:8]:1),Benzyl ether on oxygen
 PG 15r,[O;H1:1]>>[O:1]-[CH2]-c1ccccc1,Benzyl ether added to oxygen
-PG 16r,[O;H1:1]>>[O:1]-[Si]([CH3])([CH3])[CH3],TMS added to oxygen
-PG 17,[N:1]-[C](=[O])-[C]([F])([F])[F]>>([N:1]).(O=C(OC(=O)C(F)(F)F)C(F)(F)F),Trifluoroacetamide on nitrogen
+PG 16r,[O;H1:1]>>([O:1]-[Si]([CH3])([CH3])[CH3]).([F-]).(O),TMS added to oxygen
+PG 17,[N:1]-[C:2](=[O:3])-[C:4]([F:5])([F:6])[F:7]>>([N:1]).([O:3]=[C:2](-[O]-C(=O)C(F)(F)F)-[C:4]([F:5])([F:6])[F:7]),Trifluoroacetamide on nitrogen
 PG 17r,"[N;H1,H2:1]>>([N:1]-[C](=[O])-[C]([F])([F])[F]).(O)",Trifluoroacetamide added to nitrogen
-PG 18r,[O;H1:1]>>[O:1]-[C](-c1ccc([O][CH3])cc1)(-c1ccc([O][CH3])cc1)-c1ccccc1,Dimethoxytrityl ether added to oxygen
+PG 18r,[O;H1:1]>>([O:1]-[C](-c1ccc([O][CH3])cc1)(-c1ccc([O][CH3])cc1)-c1ccccc1).(O),Dimethoxytrityl ether added to oxygen
 PG 19r,"[N;H1,H2:1]>>[N:1]-[CH2]-c1ccccc1",Benzyl group added to nitrogen

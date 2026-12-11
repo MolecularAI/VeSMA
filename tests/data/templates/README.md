@@ -1,8 +1,79 @@
 Hand-written rule sets and stock, as opposed to the vendored collections under
 `../external/`. Nothing here was downloaded; every row was written for this repository
-and is verified by `tests/vertsy/test_hand_written_templates.py`.
+and is verified by `tests/vertsy/test_hand_written_templates.py`,
+`tests/vertsy/test_template_lint.py`, and `tests/vertsy/test_forward_templates.py`.
 
-## `templates-hartenfeller.csv` -- our patterns, a borrowed reaction list
+## Current Layout: Three Synthesis-Affordability Tiers + Protecting Groups
+
+All 493 hand-authored retro templates are partitioned by **synthesis affordability** (how robust,
+walk-up, and automatable the chemistry is) into three retro CSVs plus an orthogonal
+protecting-group toggle, paired with one unified balanced forward table (`templates-forward.csv`):
+
+| File | Rules | Scope & chemical criteria |
+| --- | ---: | --- |
+| `templates-tier1-robust.csv` | 131 | **Walk-up / parallel synthesis**: highest-reliability medicinal-chemistry reactions (consistent with Brown & Boström, *J. Med. Chem.* 2016) — amide, sulfonamide, urea, thiourea, and ester couplings; Suzuki-Miyaura cross-coupling; SNAr; Williamson ether & thioether synthesis; aldehyde/ketone reductive amination; CuAAC click; ester/amide/nitrile hydrolysis; nitro reduction; NaBH4 ketone/aldehyde reduction; simple halogenation/alcohol FGIs. Suitable for fast, PG-free screens of large virtual libraries. |
+| `templates-tier2-standard.csv` | 270 | **Standard bench medchem**: condition- or substrate-sensitive reactions requiring routine optimisation — Buchwald-Hartwig amination, Sonogashira, Heck, Negishi, Stille, Miyaura borylation, Grignard additions, Wittig/HWE olefinations, Mitsunobu, LiAlH4/DIBAL reductions, Swern/Dess-Martin/Jones/hypochlorite oxidations, Friedel-Crafts, Sandmeyer, heterocycle condensations, intramolecular ring closures, phosphonates, and onium salts. |
+| `templates-tier3-exotic.csv` | 58 | **Specialist / exotic**: demanding conditions, specialised reagents/stocks, or narrow substrate classes — macrocyclisations (`Mac 1`-`Mac 6`), intramolecular Friedel-Crafts (`MC 91`-`MC 92`), directed ortho-metalation (`MC 97`), Minisci (`MC 28`), Balz-Schiemann (`MC 10`), aryl stannylation (`MC 19`), decarboxylation (`MC 93`, `Hartenfeller 53`), benzylic hydrogenolysis (`MC 89`), spiroketalisation (`Cyc 1`), nitrosation (`MC 81`), Ellman sulfinamide (`MC 63`), organoselenium (`Se 1`-`Se 6`, paired with `stock-selenium.smi`), carbohydrate glycosylations (`Gly 1`, `MC 59`, `FGI 7`), and phosphine/phosphoramidite ligand chemistry (`P 3`, `P 5`). |
+| `templates-protecting-groups.csv` | 34 | **Orthogonal protecting-group toggle**: 17 protect/deprotect pairs (`PG 1`-`PG 19`, `PG *r`). Included by default in `medchem` and `full` presets; omitted in `parallel` for PG-free fast screens. |
+| `templates-forward.csv` | 320 | **Unified balanced forward table** covering **493 / 493 (100%)** of the authored retro templates (27 unimolecular + 293 multi-component, plus 10 destructive degradation rows and 1 competing-reaction row). |
+
+Every retro row retains its original `template_code` provenance prefix (`Hartenfeller`, `iSCB`,
+`MC`, `FGI`, `Cpl`, `Cyc`, `Mac`, `N`, `S`, `P`, `Se`, `Gly`, `PG`) and AiZynthFinder-compatible
+three-column layout (`template_code,retro_template,classification`).
+
+### Presets
+
+`tests/vertsy/bench_host_aostar.py` exposes named presets in `RULE_SET_PRESETS` alongside the
+individual tier names (`tier1`, `tier2`, `tier3`, `protecting-groups`):
+
+```
+# Fast, PG-free walk-up screen:
+AOSTAR_HOST_RULE_SET=parallel      # -> tier1
+
+# Standard medicinal chemistry (default daily workhorse):
+AOSTAR_HOST_RULE_SET=medchem       # -> tier1,tier2,protecting-groups
+
+# Full authored library (including specialist / macrocycle / selenium / glyco):
+AOSTAR_HOST_RULE_SET=full          # -> tier1,tier2,tier3,protecting-groups
+AOSTAR_HOST_STOCK=enamine,common-reagents,chelators,selenium,phosphorus
+```
+
+### Standing Invariants (Enforced by Automated Tests)
+
+1. **Zero unmapped LHS atoms & zero lost atom maps** (`vertsy.template_lint.unmapped_lhs_atoms`,
+   `lost_atom_maps`, `ungrouped_components`): every atom on the LHS of every authored retro rule is
+   atom-mapped and preserved on the RHS, so no product atom is ever "invented" during graph edits
+   (`deleted_lhs_indices == ()`), and every multi-component retro RHS explicitly groups its
+   components `(A).(B)` vs `(A.B)`.
+2. **100% bidirectional forward/retro coverage with zero skips** (`test_forward_templates.py`):
+   every one of the 493 authored retro rules is linked from `templates-forward.csv` via `probes`
+   (semicolon-separated retro `template_code`s), and every linked `(forward, retro)` pair round-trips on
+   concrete example SMILES stored in `templates-forward.csv` (`example_precursors`,
+   `example_product`). Forward rows covering multiple reaction shapes store `;`-separated parallel
+   examples so every linked retro rule matches at least one concrete example.
+3. **Exact heavy-atom, hydrogen, and formal-charge stoichiometry**: every forward rule is strictly
+   balanced with `IMPLICIT_REAGENTS = {}` (only the 7 genuine `H2`-gas reductions sit in
+   `REDOX_HYDROGEN`). Commodity reagents required by balanced templates — including `HF`,
+   `[BF4-]`, DAST, *tert*-butanesulfinyl chloride, and diethyl chlorophosphate — are stocked in
+   `stock-common-reagents.smi` (no CAS numbers).
+4. **GPU-compatible flat SMARTS**: no rule contains SSSR primitives (`;R`, `;r`) or recursive SMARTS
+   (`$(`), while bond-level `@` and `!@` are used freely via per-edge cycle membership.
+5. **Self-tested vetoes & zero self-veto collisions** (`templates-vetoes.csv`, `template-tags.csv`,
+   `test_filters.py`): all 61 flat-SMARTS veto rows (`B 1`-`B 61`) and 160 condition-tag entries
+   (`palladium`, `strong-acid`, `carbanion`) carry both positive (`example_hit`) and decoy
+   (`example_clear`) SMILES in `templates-vetoes.csv`, and an automated cross-check verifies that
+   no veto accidentally condemns any in-scope rule's own clean example from `templates-forward.csv`.
+
+---
+
+## Historical Derivation Notes
+
+The sections below preserve the design history and provenance notes from when the tables were first
+authored (originally under `templates-hartenfeller.csv`, `templates-medchem.csv`,
+`templates-selenium.csv`, `templates-phosphorus.csv`, and `templates-carbohydrate.csv`, before
+being unified into the three affordability tiers above).
+
+### Hartenfeller & iSCB provenance -- our patterns, a borrowed reaction list
 
 This table used to sit under `../external/hartenfeller-2011/processed/`, which misdescribed it.
 Nothing in it is vendored data: every pattern was written here, forward SMIRKS rewritten as retro

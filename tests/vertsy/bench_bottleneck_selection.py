@@ -40,6 +40,7 @@ from vertsy.aostar import (
 )
 
 from .bench_host_aostar import (
+    RULE_SET_PRESETS,
     TEMPLATE_FILES,
     load_merged_library,
     metal_arm,
@@ -96,9 +97,10 @@ def inputs():
     # selectors through: a selector difference read off a noisy library is not a selector result.
     library = load_merged_library(
         parse_inputs(
-            os.environ.get("FRONTIER_RULE_SETS") or "medchem,hartenfeller",
+            os.environ.get("FRONTIER_RULE_SETS") or "medchem",
             TEMPLATE_FILES,
             "FRONTIER_RULE_SETS",
+            presets=RULE_SET_PRESETS,
         ),
         (root / "extra-templates.smarts",),
     )

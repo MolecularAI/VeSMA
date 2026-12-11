@@ -32,8 +32,9 @@ from vesma.reaction import (
 )
 
 CURATED = (
-    ("templates", "templates-hartenfeller.csv"),
-    ("templates", "templates-medchem.csv"),
+    ("templates", "templates-tier1-robust.csv"),
+    ("templates", "templates-tier2-standard.csv"),
+    ("templates", "templates-tier3-exotic.csv"),
     ("templates", "templates-protecting-groups.csv"),
 )
 

@@ -25,10 +25,10 @@ from vesma import (
 
 TEMPLATES = external_data_root() / "templates"
 RULE_SETS = (
-    "templates-selenium",
+    "templates-tier1-robust",
+    "templates-tier2-standard",
+    "templates-tier3-exotic",
     "templates-protecting-groups",
-    "templates-carbohydrate",
-    "templates-medchem",
 )
 
 # A cyclic selenonium salt, and the reason the selenium set exists.
@@ -56,7 +56,7 @@ def rows(name: str) -> list[dict[str, str]]:
 
 
 def rule(code: str) -> str:
-    for name in (*RULE_SETS, "templates-hartenfeller"):
+    for name in RULE_SETS:
         for row in rows(name):
             if row["template_code"] == code:
                 return row["retro_template"]
@@ -153,7 +153,7 @@ def test_a_macrolactam_gives_back_a_free_acid_rather_than_an_acid_chloride() -> 
     assert got
     acid_chloride = [one for one in got if "Cl" in one]
     assert not acid_chloride, "an acid chloride is Hartenfeller 47's answer"
-    assert all("[C:1](-O)=O" in one or "[C:1](=O)(-O)" in one for one in got), got
+    assert all("[C:1](-O)=[O:6]" in one or "[O:6]=[C:1](-O)" in one for one in got), got
 
 
 @pytest.mark.parametrize("name", ["stock-selenium", "stock-chelators"])
@@ -319,42 +319,36 @@ def test_the_macrocyclisation_rules_carry_a_minimum_ring_size() -> None:
 
 
 def test_a_two_component_rule_closes_a_ring_without_a_second_rule() -> None:
-    """The reason there is no separate ring-closing click, and no separate macrocycle rule set.
+    """Intermolecular and intramolecular click are now explicit siblings (`MC 72` and `Mac 6`).
 
-    When the broken bond lies in a cycle the two right-hand components stay connected through the
-    rest of the ring, so separation returns one precursor carrying both halves.
+    Grouping states molecularity: `MC 72` `(A).(B)` disconnects acyclic triazoles into two
+    starting materials, and `Mac 6` `(A.B)` disconnects macrocyclic triazoles into one
+    azido-alkyne precursor so each has a forward partner of matching arity.
     """
     acyclic = precursors("MC 72", "CCn1cc(-c2ccccc2)nn1")
-    macrocyclic = precursors("MC 72", "C1CCCCn2cc(nn2)CCCC1")
+    macrocyclic = precursors("Mac 6", "C1CCCCn2cc(nn2)CCCC1")
 
     assert acyclic and all(" + " in one for one in acyclic), acyclic
+    assert not precursors("MC 72", "C1CCCCn2cc(nn2)CCCC1")
     assert macrocyclic and all(" + " not in one for one in macrocyclic), macrocyclic
+    assert not precursors("Mac 6", "CCn1cc(-c2ccccc2)nn1")
 
 
 def test_the_rule_sets_are_registered_under_the_names_the_readme_documents() -> None:
-    """`AOSTAR_HOST_RULE_SET=hartenfeller,selenium,carbohydrate` has to resolve.
+    """`AOSTAR_HOST_RULE_SET=tier1,tier2,tier3,protecting-groups` and presets have to resolve."""
+    from tests.vertsy.bench_host_aostar import (
+        RULE_SET_PRESETS,
+        STOCK_FILES,
+        TEMPLATE_FILES,
+    )
 
-    `macrocycles` is deliberately absent: its nine rules moved into `medchem`, because a
-    two-component retro template *already* closes a ring when the bond it breaks is in one --
-    the components stay connected through the rest of the cycle and separation returns a single
-    precursor. They were never a different kind of chemistry, only the `-@` spelling of couplings
-    medchem already carried with `-!@`.
-    """
-    from tests.vertsy.bench_host_aostar import STOCK_FILES, TEMPLATE_FILES
-
-    for name in ("selenium", "carbohydrate", "medchem"):
+    for name in ("tier1", "tier2", "tier3", "protecting-groups"):
         assert TEMPLATE_FILES[name].exists(), name
 
-    # A template set earns its own file when its rules cannot terminate on a general catalogue --
-    # which is a different question from whether some *stock* is opt-in. `selenium` qualifies:
-    # Enamine carries no selenium at all, so those rules are unusable without
-    # `stock-selenium.smi` and would be pure fanout in an ordinary run.
-    #
-    # `sulfonium` and `ammonium` do not. Enamine holds over twelve thousand dialkyl sulfides, so
-    # `S 1` and `S 2` terminate normally, and `S 3`'s bare `[SH2]` is an ordinary commodity that
-    # now sits in `stock-common-reagents.smi` with the rest. Menshutkin quaternisation asks only
-    # for a secondary amine and an alkyl halide, and no `stock-ammonium.smi` was ever written.
-    # Both live in `medchem`, and selenium is the only element left needing its own anything.
+    for preset in ("parallel", "medchem", "full"):
+        assert preset in RULE_SET_PRESETS
+        assert all(member in TEMPLATE_FILES for member in RULE_SET_PRESETS[preset])
+
     for merged in ("macrocycles", "ammonium", "sulfonium"):
         assert merged not in TEMPLATE_FILES, merged
     assert "ammonium" not in STOCK_FILES
@@ -420,16 +414,14 @@ def without_maps(smiles: str) -> str:
 
 
 def test_no_vendored_rule_couples_an_amide_from_a_free_acid() -> None:
-    """The gap `Cpl 1` exists to fill. If Hartenfeller ever grows one, this file is redundant."""
-    hartenfeller = external_data_root() / "templates" / "templates-hartenfeller.csv"
-    with hartenfeller.open() as handle:
-        amide_products = [
-            row["retro_template"].split(">>")[1]
-            for row in csv.DictReader(handle)
-            # Carboxamides only: this leading shape excludes the sulfonamide
-            # rule 48 and the urea rule 57, whose left-hand sides start elsewhere.
-            if row["retro_template"].startswith("[C:1](=O)-[N")
-        ]
+    """The gap `Cpl 1` exists to fill: Hartenfeller amide rules emit acid halides, not acids."""
+    amide_products = [
+        row["retro_template"].split(">>")[1]
+        for name in RULE_SETS
+        for row in rows(name)
+        if row["template_code"].startswith("Hartenfeller ")
+        and row["retro_template"].startswith("[C:1](=[O:4])-[N")
+    ]
 
     assert amide_products, "the amide rules should still be there"
     free_acid = [
@@ -645,7 +637,8 @@ def test_an_adder_and_its_remover_are_inverses_on_a_polyol(
     freed = {
         without_maps(part)
         for each in protected
-        for back in precursors(remover, without_maps(each))
+        for protected_part in each.split(" + ")
+        for back in precursors(remover, without_maps(protected_part))
         # The remover names the reagent that installed the group -- acetone, for an acetonide --
         # so its precursor side has two components and only one of them is the molecule.
         for part in back.split(" + ")
@@ -703,7 +696,7 @@ def test_both_halves_of_target_15_reach_a_commercial_pentitol() -> None:
         right-hand side invents carries none.
         """
         pieces = precursors(code, smiles).pop().split(" + ")
-        carried = [one for one in pieces if ":" in one and "Se" not in one]
+        carried = [one for one in pieces if ":1]" in one and "Se" not in one]
         assert len(carried) == 1, f"{code}: {pieces}"
         return without_maps(carried[0])
 
@@ -758,15 +751,8 @@ def test_dota_is_the_row_that_makes_the_chelator_file_load_bearing() -> None:
     assert sum(s == "not in Enamine" for s in coverage.values()) == 6
 
 
-HARTENFELLER = external_data_root() / "templates" / "templates-hartenfeller.csv"
-
-
 def hartenfeller_rule(code: str) -> str:
-    with HARTENFELLER.open() as handle:
-        for row in csv.DictReader(handle):
-            if row["template_code"] == code:
-                return row["retro_template"]
-    raise AssertionError(code)
+    return rule(code)
 
 
 def heavy_atom_balance(template: str, smiles: str) -> tuple[int, int]:
@@ -1715,9 +1701,9 @@ def merged_library_patterns() -> tuple:
     from tests.vertsy.bench_host_aostar import TEMPLATE_FILES, load_merged_library
 
     names = (
-        "hartenfeller",
-        "medchem",
-        "selenium",
+        "tier1",
+        "tier2",
+        "tier3",
         "protecting-groups",
     )
     library = load_merged_library(tuple((n, TEMPLATE_FILES[n]) for n in names), ())

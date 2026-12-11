@@ -112,12 +112,10 @@ RULE_SET_TEMPLATE_SOURCE = {
 # two belong in one library rather than being compared against each other. All share the
 # `template_code,retro_template,classification` columns.
 CURATED_RULE_FILES = (
-    ("templates", "templates-hartenfeller.csv"),
-    ("templates", "templates-medchem.csv"),
+    ("templates", "templates-tier1-robust.csv"),
+    ("templates", "templates-tier2-standard.csv"),
+    ("templates", "templates-tier3-exotic.csv"),
     ("templates", "templates-protecting-groups.csv"),
-    ("templates", "templates-carbohydrate.csv"),
-    ("templates", "templates-selenium.csv"),
-    ("templates", "templates-phosphorus.csv"),
 )
 
 

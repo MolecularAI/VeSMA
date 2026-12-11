@@ -1117,9 +1117,7 @@ def test_the_destructive_channel_keeps_exactly_the_destructive_rows() -> None:
         load_template_library,
     )
 
-    _count, _smarts, sources = load_template_library(
-        "medchem", TEMPLATE_FILES["medchem"]
-    )
+    _count, _smarts, sources = load_template_library("tier2", TEMPLATE_FILES["tier2"])
     forward = load_forward_library(sources)
     destructive = {
         rule for rule, band in enumerate(forward.severity) if band == "destructive"
@@ -1166,9 +1164,7 @@ def test_an_unknown_competitor_channel_is_refused() -> None:
         load_template_library,
     )
 
-    _count, _smarts, sources = load_template_library(
-        "medchem", TEMPLATE_FILES["medchem"]
-    )
+    _count, _smarts, sources = load_template_library("tier2", TEMPLATE_FILES["tier2"])
     forward = load_forward_library(sources)
 
     with _pytest.raises(ValueError, match="competitors:destructive"):
@@ -1244,9 +1240,7 @@ def test_the_constructive_channel_is_the_complement_of_destructive() -> None:
         load_template_library,
     )
 
-    _count, _smarts, sources = load_template_library(
-        "medchem", TEMPLATE_FILES["medchem"]
-    )
+    _count, _smarts, sources = load_template_library("tier2", TEMPLATE_FILES["tier2"])
     forward = load_forward_library(sources)
     all_comp = _competes_for("competitors", forward)
     destructive = _competes_for("competitors:destructive", forward)
@@ -1315,10 +1309,9 @@ def test_constructive_band_reducer_and_factors_compose_as_relative_bands() -> No
     )
     from vertsy.costs import by_rule, compounded, cost_of_factor, factor_of_cost
 
-    _count, _smarts, sources = load_template_library(
-        "medchem", TEMPLATE_FILES["medchem"]
-    )
-    forward = load_forward_library(sources)
+    _, _, t1_sources = load_template_library("tier1", TEMPLATE_FILES["tier1"])
+    _, _, t2_sources = load_template_library("tier2", TEMPLATE_FILES["tier2"])
+    forward = load_forward_library((*t1_sources, *t2_sources))
     reducer = constructive_band_reducer(forward)
 
     constructive_rule = next(
@@ -1383,3 +1376,37 @@ def test_constructive_band_reducer_and_factors_compose_as_relative_bands() -> No
     assert custom["competitors:constructive"](1) == 1.0
     assert custom["competitors:constructive"](2) == pytest.approx(0.88)
     assert custom["competitors:constructive"](5) == pytest.approx(0.64)
+
+
+def test_rule_set_presets_expand_to_tiered_template_files() -> None:
+    from tests.vertsy.bench_host_aostar import (
+        RULE_SET_PRESETS,
+        TEMPLATE_FILES,
+        parse_inputs,
+    )
+
+    assert parse_inputs(
+        "parallel", TEMPLATE_FILES, "AOSTAR_HOST_RULE_SET", presets=RULE_SET_PRESETS
+    ) == (("tier1", TEMPLATE_FILES["tier1"]),)
+    assert parse_inputs(
+        "medchem", TEMPLATE_FILES, "AOSTAR_HOST_RULE_SET", presets=RULE_SET_PRESETS
+    ) == (
+        ("tier1", TEMPLATE_FILES["tier1"]),
+        ("tier2", TEMPLATE_FILES["tier2"]),
+        ("protecting-groups", TEMPLATE_FILES["protecting-groups"]),
+    )
+    assert parse_inputs(
+        "full", TEMPLATE_FILES, "AOSTAR_HOST_RULE_SET", presets=RULE_SET_PRESETS
+    ) == (
+        ("tier1", TEMPLATE_FILES["tier1"]),
+        ("tier2", TEMPLATE_FILES["tier2"]),
+        ("tier3", TEMPLATE_FILES["tier3"]),
+        ("protecting-groups", TEMPLATE_FILES["protecting-groups"]),
+    )
+    # Deduplicates when a preset overlaps an explicit tier name.
+    assert parse_inputs(
+        "tier1,parallel",
+        TEMPLATE_FILES,
+        "AOSTAR_HOST_RULE_SET",
+        presets=RULE_SET_PRESETS,
+    ) == (("tier1", TEMPLATE_FILES["tier1"]),)

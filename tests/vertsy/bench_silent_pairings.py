@@ -50,7 +50,7 @@ REFERENCE = (
 PRODUCTS = int(os.environ.get("SILENT_PAIRING_PRODUCTS", "").strip() or 600)
 # The rule sets the forward table was written beside. raw68k has no pairings at all, so including
 # it would add tens of thousands of unprobed rules and not one probed application.
-RULE_SETS = ("hartenfeller", "medchem", "protecting-groups")
+RULE_SETS = ("tier1", "tier2", "tier3", "protecting-groups")
 # Beyond what a device batch holds, so the quoted rate describes applications the probe would really
 # have measured rather than ones it would have declared unbuildable.
 ATOM_CAP = 64

@@ -473,8 +473,9 @@ bench-aostar-cuda: tests/data/external/paroutes/processed/used14k-reactions.tsv.
 # given and costs O(stock) per query, so a million-row stock wants AOSTAR_HOST_SCAN=metal.
 # `cpu` is vesma end to end on the host and the only arm the forward probe runs in full.
 AOSTAR_HOST_BACKENDS ?= metal,rdkit
-# Comma-separated, and entries may be registry names or paths: raw68k, raw68k-curated,
-# used14k, hartenfeller, or any .csv/.tsv (gzipped or not) with a `retro_template` column.
+# Comma-separated, and entries may be registry names, presets, or paths: raw68k, raw68k-curated,
+# used14k, parallel, medchem, full, tier1, tier2, tier3, protecting-groups, or any .csv/.tsv
+# (gzipped or not) with a `retro_template` column.
 # Order is precedence -- the sets are concatenated and then deduplicated first-wins, so the
 # better-labelled or better-curated set goes first.
 AOSTAR_HOST_RULE_SET ?= raw68k
@@ -537,7 +538,7 @@ bench-aostar-host: tests/data/external/paroutes/processed/raw68k-templates.tsv.g
 # Single-core by construction (GAPS_JOBS is not offered); the GPU does the matching, so the
 # other cores stay free. Templates and stock are built once and stay resident across targets.
 GAPS_BACKEND ?= metal
-GAPS_RULE_SET ?= hartenfeller,medchem,protecting-groups,carbohydrate,selenium
+GAPS_RULE_SET ?= tier1,tier2,tier3,protecting-groups
 GAPS_STOCK ?= n1,common-reagents
 GAPS_TARGETS_FILE ?= tests/data/external/paroutes/processed/n1-targets.smi.gz
 GAPS_EFFORTS ?= 8x8,16x16,64x16
@@ -555,7 +556,7 @@ bench-template-gaps:
 #
 #   make bench-route-pipeline \
 #     AOSTAR_HOST_TARGETS_FILE=~/targets.smi \
-#     AOSTAR_HOST_RULE_SET=raw68k-curated,hartenfeller \
+#     AOSTAR_HOST_RULE_SET=raw68k-curated,medchem \
 #     AOSTAR_HOST_STOCK=enamine
 #
 # A finished run can be re-rendered without re-searching:

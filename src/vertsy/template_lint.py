@@ -52,6 +52,8 @@ __all__ = [
     "subsumed_patterns",
     "unbalanced",
     "ungrouped_components",
+    "unmapped_lhs",
+    "unmapped_lhs_atoms",
 ]
 
 
@@ -319,6 +321,37 @@ def balanced_once(piece: str) -> bool:
             if depth == 0:
                 return position == len(piece) - 1
     return False
+
+
+def unmapped_lhs_atoms(smarts: str) -> tuple[int, ...]:
+    """LHS atom indices that carry no atom-map number.
+
+    In VeSMA and RDKit, any unmapped LHS atom is deleted during the graph edit
+    (``deleted_lhs_indices``), which in a retro template means a product atom is discarded rather
+    than traced to a precursor. Paired with an empty :func:`lost_atom_maps`, an empty tuple here
+    guarantees that every LHS atom maps to an RHS atom and nothing is deleted or invented.
+    """
+    from vesma import parse_reaction_smarts
+
+    pattern = parse_reaction_smarts(smarts)
+    return tuple(
+        index for index, atom_map in enumerate(pattern.lhs.atom_map) if atom_map <= 0
+    )
+
+
+def unmapped_lhs(templates: Iterable[str]) -> Iterator[tuple[int, tuple[int, ...]]]:
+    """``(index, unmapped LHS atom indices)`` for every template with unmapped LHS atoms.
+
+    A template that does not compile is skipped, matching :func:`identical_patterns` and
+    :func:`subsumed_patterns`: parse failures belong to a different lint.
+    """
+    for index, smarts in enumerate(templates):
+        try:
+            unmapped = unmapped_lhs_atoms(smarts)
+        except Exception:
+            continue
+        if unmapped:
+            yield index, unmapped
 
 
 def lint(

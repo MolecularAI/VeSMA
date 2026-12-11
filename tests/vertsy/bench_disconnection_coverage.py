@@ -60,15 +60,12 @@ pytestmark = [pytest.mark.perf, pytest.mark.external_data]
 
 PAROUTES = external_data_root() / "external" / "paroutes" / "processed"
 TEMPLATES = external_data_root() / "templates"
-HARTENFELLER = TEMPLATES / "templates-hartenfeller.csv"
 FORWARD_TEMPLATES = TEMPLATES / "templates-forward.csv"
 CURATED_FILES = (
-    HARTENFELLER,
-    TEMPLATES / "templates-medchem.csv",
+    TEMPLATES / "templates-tier1-robust.csv",
+    TEMPLATES / "templates-tier2-standard.csv",
+    TEMPLATES / "templates-tier3-exotic.csv",
     TEMPLATES / "templates-protecting-groups.csv",
-    TEMPLATES / "templates-carbohydrate.csv",
-    TEMPLATES / "templates-selenium.csv",
-    TEMPLATES / "templates-phosphorus.csv",
 )
 
 

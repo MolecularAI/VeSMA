@@ -16,6 +16,8 @@ from vertsy.template_lint import (
     subsumed_patterns,
     unbalanced,
     ungrouped_components,
+    unmapped_lhs,
+    unmapped_lhs_atoms,
 )
 
 
@@ -387,3 +389,38 @@ def test_what_the_two_relations_find_on_the_shipped_table() -> None:
     assert {tuple(sorted(pair)) for pair in mutual} <= certified
     assert certified == set(), "and the certificate agrees there is no duplicate left"
     assert list(half_migrated_duplicates(texts)) == []
+
+
+def test_unmapped_lhs_atoms_reports_every_unmapped_left_hand_atom() -> None:
+    """Every unmapped LHS atom is deleted during graph edit, inventing product atoms in retro."""
+    assert unmapped_lhs_atoms("[C:1](=[O:2])-[N:3]>>([C:1](=[O:2])-[Cl]).([N:3])") == ()
+    assert unmapped_lhs_atoms("[C:1](=O)-[N:2]>>([C:1](=O)-[Cl]).([N:2])") == (1,)
+    assert unmapped_lhs_atoms("[c:1]-!@[Cl]>>[c:1]-[NH2]") == (1,)
+
+
+def test_unmapped_lhs_yields_indices_and_skips_unparseable_templates() -> None:
+    rows = [
+        "[C:1]-[O:2]>>([C:1]-[Cl]).([OH:2])",
+        "not a reaction",
+        "[C:1](=O)-[N:2]>>([C:1](=O)-[Cl]).([N:2])",
+        "[c:1]-[B]([OH])[OH]>>([c:1]-[Cl]).(OB(O)B(O)O)",
+    ]
+    assert list(unmapped_lhs(rows)) == [(2, (1,)), (3, (1, 2, 3))]
+
+
+def test_the_shipped_retro_tables_have_no_unmapped_lhs_atoms_or_ungrouped_components() -> (
+    None
+):
+    """Every authored retro rule maps all LHS atoms onto RHS atoms and states its molecularity."""
+    rules = shipped_retro_rules()
+    codes = list(rules)
+    texts = list(rules.values())
+
+    unmapped = [(codes[idx], atoms) for idx, atoms in unmapped_lhs(texts)]
+    assert not unmapped, f"retro rules with unmapped LHS atoms: {unmapped}"
+
+    lost = [(codes[idx], sorted(atoms)) for idx, atoms, _ in lint(texts)]
+    assert not lost, f"retro rules with lost atom maps: {lost}"
+
+    ungrouped = [codes[idx] for idx, _l, _r in ungrouped_components(texts)]
+    assert not ungrouped, f"retro rules with ungrouped components: {ungrouped}"
