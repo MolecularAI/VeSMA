@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 
 from .adjacency import (
@@ -10,6 +12,8 @@ from .adjacency import (
 )
 from .aromaticity import perceive_aromaticity
 from .bonds import (
+    BOND_CONCRETE_KINDS,
+    BOND_ORDER_BY_KIND,
     BondKind,
     exact_bond_kind,
     resolve_default_bond_flags,
@@ -41,17 +45,23 @@ from .gmol_builder import (
     SmartsConversionInfo,
     gmol_from_normalized_smarts,
     gmol_from_smarts,
-    gmol_from_smiles,
 )
 from .hydrogens import (
     HydrogenFailure,
     UnwrittenHydrogenError,
     hydrogens_for_written_state,
+    total_hydrogens,
 )
+from .identity import MolSeed, mol_seed_from_smiles
 from .parsing.errors import SmartsError
 from .parsing.ir import NormalizedSmartsMol
+from .processing import (
+    MoleculeProcessing,
+    processing_closure,
+    ring_descriptors_for,
+)
 from .rejection import ChemistryRejection
-from .rings import RingDescriptors, ring_info_from_bonds
+from .rings import RingDescriptors, ring_edge_mask, ring_info_from_bonds
 from .symbols import Z_TO_ELEMENT
 
 AtomMapVector = np.ndarray[tuple[int], np.dtype[np.int32]]
@@ -73,16 +83,44 @@ def perceived_cmol(
         raise SmartsError(str(exc)) from exc
 
 
-def cmol_from_smiles(smiles: str) -> tuple[CMol, SmartsConversionInfo]:
-    """Build a molecule from SMILES text.
+def cmol_from_smiles(
+    smiles: str,
+    *,
+    processing: MoleculeProcessing = MoleculeProcessing.FULL,
+) -> tuple[CMol, SmartsConversionInfo]:
+    """Build a molecule directly from SMILES text with selectable perception.
 
-    The SMILES reading runs on the IR before any graph is built, so a bracket atom that
-    wrote no hydrogen count arrives here carrying an exact ``H0`` -- which is what
-    ``[C]`` and ``[CH0]`` being the same molecule means. Composing the *query* reading
-    with ``cmol_from_gmol`` cannot do this: by then the bracket is gone and there is
-    nothing left to concretize, so the hydrogen count gets derived instead.
+    Reads the SMILES IR straight into a :class:`MolSeed` (bypassing SMARTS CNF
+    normalization and query-mask encoding/decoding) and perceives only the properties
+    requested by ``processing`` (default: :data:`MoleculeProcessing.FULL`).
     """
-    return perceived_cmol(*gmol_from_smiles(smiles))
+    text = smiles.strip()
+    seed = mol_seed_from_smiles(text)
+    try:
+        molecule = cmol_from_seed(seed, processing=processing)
+    except SmartsError, ChemistryRejection:
+        raise
+    except ValueError as exc:
+        raise SmartsError(str(exc)) from exc
+    return molecule, SmartsConversionInfo(smarts_string=text, messages=[])
+
+
+def cmol_from_seed(
+    seed: MolSeed,
+    *,
+    processing: MoleculeProcessing = MoleculeProcessing.FULL,
+) -> CMol:
+    """Perceive a :class:`MolSeed` into a :class:`CMol` under ``processing``."""
+    return cmol_from_seed_data(
+        Z=seed.Z,
+        M=seed.M,
+        C=seed.C,
+        explicit_h=seed.explicit_h,
+        implicit_h=seed.implicit_h,
+        atom_map=seed.atom_map,
+        bonds=seed.bonds,
+        processing=processing,
+    )
 
 
 def cmol_from_smarts(smarts: str) -> tuple[CMol, SmartsConversionInfo]:
@@ -408,6 +446,34 @@ def _cmol_from_exact_seed_data(
     )
 
 
+def ring_vectors_from_bonds(
+    bonds: BondMatrix,
+    ring_descriptors: RingDescriptors,
+) -> tuple[AtomVector, AtomVector, AtomVector]:
+    """Compute only the requested per-atom ``(R, r, x)`` vectors; omit unrequested as ``-1``.
+
+    Avoids running the Vismara relevant-cycle solver when only ``CONNECTIVITY`` (``x``) is
+    requested, and skips ring traversal altogether when ``ring_descriptors == NONE``.
+    """
+    atom_count = bonds.shape[0]
+    unknown = np.full(atom_count, -1, dtype=np.int16)
+    if not ring_descriptors:
+        return unknown, unknown.copy(), unknown.copy()
+    if ring_descriptors & RingDescriptors.MEMBERSHIP:
+        info = ring_info_from_bonds(bonds)
+        R = np.asarray(info.membership_count, dtype=np.int16)
+        r = np.asarray(info.smallest_ring_size, dtype=np.int16)
+        x = (
+            np.asarray(info.ring_connectivity, dtype=np.int16)
+            if ring_descriptors & RingDescriptors.CONNECTIVITY
+            else unknown.copy()
+        )
+        return R, r, x
+    ring_edges = ring_edge_mask(bond_presence(bonds))
+    x = np.minimum(ring_edges.sum(axis=1), 7).astype(np.int16)
+    return unknown, unknown.copy(), x
+
+
 def cmol_from_seed_data(
     *,
     Z: AtomVector,
@@ -417,74 +483,125 @@ def cmol_from_seed_data(
     implicit_h: AtomVector,
     atom_map: AtomMapVector,
     bonds: BondMatrix,
-    ring_descriptors: RingDescriptors = RingDescriptors.ALL,
+    ring_descriptors: RingDescriptors | None = None,
+    processing: MoleculeProcessing = MoleculeProcessing.FULL,
     pinned_total_h: AtomVector | None = None,
 ) -> CMol:
     M = np.zeros_like(Z) if M is None else M
-    perceived_A, bonds, perceived_total_h = perceive_aromaticity(
-        Z=Z,
-        C=C,
-        explicit_h=explicit_h,
-        implicit_h=implicit_h,
-        bonds=bonds,
-        pinned_total_h=pinned_total_h,
+    closed = processing_closure(processing)
+    effective_rings = (
+        ring_descriptors
+        if ring_descriptors is not None
+        else ring_descriptors_for(closed)
     )
-    aromatic_atoms = perceived_A == AROMATIC
-
     atom_count = Z.shape[0]
-    D = np.zeros(atom_count, dtype=np.int16)
-    H = np.zeros(atom_count, dtype=np.int16)
-    h = np.zeros(atom_count, dtype=np.int16)
-    v = np.zeros(atom_count, dtype=np.int16)
-    X = np.zeros(atom_count, dtype=np.int16)
+
+    if closed & MoleculeProcessing.AROMATICITY:
+        perceived_A, bonds, perceived_total_h = perceive_aromaticity(
+            Z=Z,
+            C=C,
+            explicit_h=explicit_h,
+            implicit_h=implicit_h,
+            bonds=bonds,
+            pinned_total_h=pinned_total_h,
+        )
+    else:
+        source_aromatic = ((bonds & np.uint8(BondKind.DELOCALIZED)) != 0).any(axis=1)
+        perceived_A = np.where(source_aromatic, AROMATIC, ALIPHATIC).astype(np.uint8)
+        if closed & MoleculeProcessing.HYDROGENS:
+            bond_graph_seed = bond_presence(bonds)
+            heavy_degrees = bond_graph_seed.sum(axis=1).astype(np.int16)
+            order_sums = (
+                BOND_ORDER_BY_KIND[bonds & np.uint8(BOND_CONCRETE_KINDS)]
+                .sum(axis=1)
+                .astype(np.int16)
+            )
+            perceived_total_h = total_hydrogens(
+                Z=Z,
+                C=C,
+                explicit_h=explicit_h,
+                implicit_h=implicit_h,
+                order_sums=order_sums,
+                heavy_degrees=heavy_degrees,
+                bond_orders_omitted=source_aromatic,
+                pinned_total_h=pinned_total_h,
+            )
+        else:
+            perceived_total_h = None
+
+    R, r, x = ring_vectors_from_bonds(bonds, effective_rings)
+
+    if perceived_total_h is None:
+        unknown = np.full(atom_count, -1, dtype=np.int16)
+        written = implicit_h >= 0
+        written_h = np.where(
+            written, np.maximum(explicit_h, 0) + implicit_h, -1
+        ).astype(np.int16)
+        written_ih = np.where(written, implicit_h, -1).astype(np.int16)
+        return CMol(
+            Z=Z,
+            M=M,
+            A=perceived_A,
+            C=C,
+            D=unknown,
+            H=written_h,
+            h=written_ih,
+            v=unknown.copy(),
+            X=unknown.copy(),
+            R=R,
+            r=r,
+            x=x,
+            bonds=bonds,
+            atom_map=atom_map,
+        )
+
+    aromatic_atoms = perceived_A == AROMATIC
+    compute_valence = bool(closed & MoleculeProcessing.VALENCE)
 
     bond_graph = bond_presence(bonds)
-    bond_orders = bond_order_matrix(bonds)
-    ring_info = ring_info_from_bonds(bonds) if ring_descriptors else None
-    membership = ring_info if ring_descriptors & RingDescriptors.MEMBERSHIP else None
-    connectivity = (
-        ring_info if ring_descriptors & RingDescriptors.CONNECTIVITY else None
+    degrees = bond_graph.sum(axis=1).astype(np.int16)
+    bond_orders = bond_order_matrix(bonds) if compute_valence else None
+    order_sums_vec = (
+        bond_orders.sum(axis=1).astype(np.int16) if bond_orders is not None else None
     )
+
+    D = degrees
+    H = perceived_total_h.astype(np.int16, copy=True)
+    h = np.zeros(atom_count, dtype=np.int16)
+    v = np.full(atom_count, -1, dtype=np.int16)
+    X = (D + H).astype(np.int16)
 
     for idx in range(atom_count):
         explicit = max(int(explicit_h[idx]), 0)
-        symbol = Z_TO_ELEMENT.get(int(Z[idx]), "*")
+        z_val = int(Z[idx])
         is_aromatic = bool(aromatic_atoms[idx])
-        degree = int(bond_graph[idx].sum())
-        order_sum = int(bond_orders[idx].sum())
+        total_h = int(H[idx])
         # Perception is the single source of truth for total H (it cannot be
         # recovered from the order-stripped canonical bonds). For an aromatic
         # heteroatom the hydrogens are stored as explicit ([nH]-style) so the
         # molecule round-trips through the identity seed; aromatic B/C store all
         # H as implicit (it is degree-derived, never explicit); aliphatic atoms
         # carry the remainder as implicit.
-        total_h = int(perceived_total_h[idx])
-        if is_aromatic and symbol not in {"B", "C"}:
+        if is_aromatic and z_val not in (5, 6):
             inferred_implicit = 0
         elif is_aromatic:
-            # Aromatic B/C hydrogen is fully derived from the ring (3 - degree); it is
-            # never an independent degree of freedom, so store all of it as implicit.
-            # This keeps H - h == 0 for every aromatic carbon regardless of the seed's
-            # explicit_h, so a later survivor carry (reaction.py) cannot re-inject an
-            # explicit H that perception would then double-count and de-aromatize.
             inferred_implicit = total_h
         else:
             inferred_implicit = total_h - explicit
-        D[idx] = np.int16(degree)
-        H[idx] = np.int16(total_h)
         h[idx] = np.int16(inferred_implicit)
-        v[idx] = np.int16(
-            selected_valence(
-                z=int(Z[idx]),
-                charge=int(C[idx]),
-                sigma_degree=degree,
-                bond_order_sum=order_sum,
-                total_h=total_h,
-                delocalized=is_aromatic,
-                atom=idx,
+        if compute_valence:
+            assert order_sums_vec is not None
+            v[idx] = np.int16(
+                selected_valence(
+                    z=z_val,
+                    charge=int(C[idx]),
+                    sigma_degree=int(D[idx]),
+                    bond_order_sum=int(order_sums_vec[idx]),
+                    total_h=total_h,
+                    delocalized=is_aromatic,
+                    atom=idx,
+                )
             )
-        )
-        X[idx] = np.int16(degree + total_h)
 
     return CMol(
         Z=Z,
@@ -496,24 +613,114 @@ def cmol_from_seed_data(
         h=h,
         v=v,
         X=X,
-        R=(
-            np.asarray(membership.membership_count, dtype=np.int16)
-            if membership is not None
-            else np.full(atom_count, -1, dtype=np.int16)
-        ),
-        r=(
-            np.asarray(membership.smallest_ring_size, dtype=np.int16)
-            if membership is not None
-            else np.full(atom_count, -1, dtype=np.int16)
-        ),
-        x=(
-            np.asarray(connectivity.ring_connectivity, dtype=np.int16)
-            if connectivity is not None
-            else np.full(atom_count, -1, dtype=np.int16)
-        ),
+        R=R,
+        r=r,
+        x=x,
         bonds=bonds,
         atom_map=atom_map,
     )
+
+
+def perceive_cmol(
+    molecule: CMol,
+    required: MoleculeProcessing = MoleculeProcessing.FULL,
+    *,
+    force_aromaticity: bool = False,
+) -> CMol:
+    """Copy-on-write perception upgrade: compute only requested properties missing on ``molecule``.
+
+    Returns ``molecule`` unchanged when every property requested by ``required`` is already
+    populated (no ``-1`` sentinels). Allows callers to defer ring or valence perception from
+    parsing / splitting to ``before_match`` without recomputing already-perceived fields.
+    """
+    closed = processing_closure(required)
+    if closed == MoleculeProcessing.NONE:
+        return molecule
+
+    missing_h = bool(closed & MoleculeProcessing.HYDROGENS) and (
+        bool(np.any(molecule.H < 0))
+        or bool(np.any(molecule.h < 0))
+        or bool(np.any(molecule.D < 0))
+        or bool(np.any(molecule.X < 0))
+    )
+    missing_v = bool(closed & MoleculeProcessing.VALENCE) and bool(
+        np.any(molecule.v < 0)
+    )
+    missing_x = bool(closed & MoleculeProcessing.RING_CONNECTIVITY) and bool(
+        np.any(molecule.x < 0)
+    )
+    missing_rr = bool(closed & MoleculeProcessing.RING_MEMBERSHIP) and (
+        bool(np.any(molecule.R < 0)) or bool(np.any(molecule.r < 0))
+    )
+
+    needs_arom = bool(closed & MoleculeProcessing.AROMATICITY) and (
+        force_aromaticity or missing_h or bool(np.any(molecule.v < 0))
+    )
+
+    if not (needs_arom or missing_h or missing_v or missing_x or missing_rr):
+        return molecule
+
+    if needs_arom or missing_h:
+        known_h = (molecule.H >= 0) & (molecule.h >= 0)
+        explicit_h = np.where(known_h, molecule.H - molecule.h, 0).astype(np.int16)
+        implicit_h = np.where(known_h, molecule.h, -1).astype(np.int16)
+        upgrade_rings = RingDescriptors.NONE
+        if (closed & MoleculeProcessing.RING_CONNECTIVITY) or np.all(molecule.x >= 0):
+            upgrade_rings |= RingDescriptors.CONNECTIVITY
+        if (closed & MoleculeProcessing.RING_MEMBERSHIP) or (
+            np.all(molecule.R >= 0) and np.all(molecule.r >= 0)
+        ):
+            upgrade_rings |= RingDescriptors.MEMBERSHIP
+        upgrade_flags = closed
+        if not np.any(molecule.v < 0):
+            upgrade_flags |= MoleculeProcessing.VALENCE
+        return cmol_from_seed_data(
+            Z=molecule.Z,
+            M=molecule.M,
+            C=molecule.C,
+            explicit_h=explicit_h,
+            implicit_h=implicit_h,
+            atom_map=molecule.atom_map,
+            bonds=molecule.bonds,
+            ring_descriptors=upgrade_rings,
+            processing=upgrade_flags,
+        )
+
+    updates: dict[str, AtomVector] = {}
+    if missing_v:
+        bond_orders = bond_order_matrix(molecule.bonds)
+        order_sums = bond_orders.sum(axis=1).astype(np.int16)
+        aromatic_atoms = molecule.A == AROMATIC
+        v = molecule.v.copy()
+        for idx in range(molecule.atom_count):
+            if v[idx] < 0:
+                v[idx] = np.int16(
+                    selected_valence(
+                        z=int(molecule.Z[idx]),
+                        charge=int(molecule.C[idx]),
+                        sigma_degree=int(molecule.D[idx]),
+                        bond_order_sum=int(order_sums[idx]),
+                        total_h=int(molecule.H[idx]),
+                        delocalized=bool(aromatic_atoms[idx]),
+                        atom=idx,
+                    )
+                )
+        updates["v"] = v
+
+    if missing_x or missing_rr:
+        needed_rings = RingDescriptors.NONE
+        if missing_x:
+            needed_rings |= RingDescriptors.CONNECTIVITY
+        if missing_rr:
+            needed_rings |= RingDescriptors.MEMBERSHIP
+        R, r, x = ring_vectors_from_bonds(molecule.bonds, needed_rings)
+        if missing_rr:
+            updates["R"] = R
+            updates["r"] = r
+        if missing_x:
+            updates["x"] = x
+
+    return replace(molecule, **updates)
 
 
 def selected_valence(
@@ -552,12 +759,17 @@ def selected_valence(
 
 
 __all__ = [
+    "MolSeed",
     "cmol_from_exact_arrays",
     "cmol_from_gmol",
     "cmol_from_normalized_smarts",
+    "cmol_from_seed",
     "cmol_from_seed_data",
-    "perceived_cmol",
     "cmol_from_smarts",
     "cmol_from_smiles",
     "gmol_from_cmol",
+    "mol_seed_from_smiles",
+    "perceive_cmol",
+    "perceived_cmol",
+    "ring_vectors_from_bonds",
 ]

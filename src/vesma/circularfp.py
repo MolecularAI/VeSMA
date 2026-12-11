@@ -12,12 +12,16 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .adjacency import BondMatrix
+from .cmol import CMol
 from .gmol import GMol
+from .gmol_atoms import BUCKET_MAX, CHARGE_MAX, CHARGE_MIN
 from .invariants import combine_uint64, mix_uint64
 
 __all__ = [
     "CircularFingerprintConfig",
     "circular_fingerprint_words",
+    "cmol_circular_fingerprint_words",
 ]
 
 CIRCULAR_ATOM_FEATURE = np.uint64(0xA70F_4A7D_9E37_0003)
@@ -56,14 +60,14 @@ def atom_labels(graph: GMol) -> np.ndarray:
     return labels
 
 
-def refined_labels(
+def refined_labels_from_bonds(
     labels: np.ndarray,
-    graph: GMol,
+    bonds: BondMatrix,
 ) -> np.ndarray:
-    """One permutation-invariant WL refinement round."""
-    adjacency = graph.bonds != 0
+    """One permutation-invariant WL refinement round directly on a bond matrix."""
+    adjacency = bonds != 0
     degree = adjacency.sum(axis=1, dtype=np.uint64)
-    bond_classes = (graph.bonds & BOND_KIND_MASK).astype(np.uint64, copy=False)
+    bond_classes = (bonds & BOND_KIND_MASK).astype(np.uint64, copy=False)
     with np.errstate(over="ignore"):
         messages = combine_uint64(
             np.broadcast_to(labels[None, :], adjacency.shape),
@@ -74,6 +78,41 @@ def refined_labels(
             dtype=np.uint64,
         )
         return mix_uint64(combine_uint64(combine_uint64(labels, degree), aggregate))
+
+
+def refined_labels(
+    labels: np.ndarray,
+    graph: GMol,
+) -> np.ndarray:
+    """One permutation-invariant WL refinement round."""
+    return refined_labels_from_bonds(labels, graph.bonds)
+
+
+def cmol_atom_labels(molecule: CMol) -> np.ndarray:
+    """Initial labels directly from ``CMol`` arrays, bit-identical to :func:`atom_labels`."""
+    z = molecule.Z.astype(np.int64, copy=False)
+    z_lo = np.where(
+        z < 64, np.uint64(1) << np.clip(z, 0, 63).astype(np.uint64), np.uint64(0)
+    )
+    z_hi = np.where(
+        z >= 64, np.uint64(1) << np.clip(z - 64, 0, 63).astype(np.uint64), np.uint64(0)
+    )
+    a_mask = molecule.A.astype(np.uint64, copy=False)
+    c_shift = (
+        np.clip(molecule.C, CHARGE_MIN, CHARGE_MAX).astype(np.int64) - CHARGE_MIN
+    ).astype(np.uint64)
+    c_mask = np.uint64(1) << c_shift
+    h_mask = np.where(
+        molecule.H < 0,
+        np.uint64(0xFF),
+        np.uint64(1) << np.clip(molecule.H, 0, BUCKET_MAX).astype(np.uint64),
+    )
+    degree = np.count_nonzero(molecule.bonds, axis=1).astype(np.uint64, copy=False)
+    with np.errstate(over="ignore"):
+        labels = np.full(molecule.atom_count, CIRCULAR_ATOM_FEATURE, dtype=np.uint64)
+        for values in (z_lo, z_hi, a_mask, c_mask, h_mask, degree):
+            labels = combine_uint64(labels, values)
+    return labels
 
 
 def set_label_bits(words: np.ndarray, labels: np.ndarray, n_bits: int) -> None:
@@ -92,5 +131,19 @@ def circular_fingerprint_words(
     set_label_bits(words, labels, config.n_bits)
     for _ in range(config.radius):
         labels = refined_labels(labels, graph)
+        set_label_bits(words, labels, config.n_bits)
+    return words
+
+
+def cmol_circular_fingerprint_words(
+    molecule: CMol,
+    config: CircularFingerprintConfig = CircularFingerprintConfig(),
+) -> np.ndarray:
+    """Packed binary circular fingerprint directly from a :class:`CMol` (no GMol round-trip)."""
+    words = np.zeros(config.n_bits // 64, dtype=np.uint64)
+    labels = cmol_atom_labels(molecule)
+    set_label_bits(words, labels, config.n_bits)
+    for _ in range(config.radius):
+        labels = refined_labels_from_bonds(labels, molecule.bonds)
         set_label_bits(words, labels, config.n_bits)
     return words

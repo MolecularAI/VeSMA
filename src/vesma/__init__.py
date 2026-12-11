@@ -8,15 +8,23 @@ from .aromaticity import (
     perceive_aromaticity,
 )
 from .canonicalization import canonicalish_atom_order
-from .circularfp import CircularFingerprintConfig, circular_fingerprint_words
+from .circularfp import (
+    CircularFingerprintConfig,
+    circular_fingerprint_words,
+    cmol_circular_fingerprint_words,
+)
 from .cmol import CMol
 from .cmol_builder import (
+    MolSeed,
     cmol_from_exact_arrays,
     cmol_from_gmol,
     cmol_from_normalized_smarts,
+    cmol_from_seed,
     cmol_from_smarts,
     cmol_from_smiles,
     gmol_from_cmol,
+    mol_seed_from_smiles,
+    perceive_cmol,
 )
 from .connected_components import connected_components_from_bonds
 from .cpu_matcher import (
@@ -66,7 +74,10 @@ from .reaction import (
     parse_reaction_smarts,
     precursors_from_mapping,
     precursors_from_mapping_result,
+    processing_closure,
     reaction_patterns_from_smarts,
+    required_processing,
+    required_query_processing,
 )
 from .rings import (
     RingDescriptors,
@@ -79,15 +90,23 @@ from .smiles import smiles_from_cmol
 
 __all__ = [
     "CMol",
+    "MolSeed",
     "CircularFingerprintConfig",
     "PiDonor",
     "SmartsConversionInfo",
     "SmartsError",
+    "cmol_circular_fingerprint_words",
     "cmol_from_exact_arrays",
     "cmol_from_gmol",
     "cmol_from_normalized_smarts",
+    "cmol_from_seed",
     "cmol_from_smarts",
     "cmol_from_smiles",
+    "mol_seed_from_smiles",
+    "perceive_cmol",
+    "processing_closure",
+    "required_processing",
+    "required_query_processing",
     "Keyer",
     "aromatic_wl_keyer",
     "cmol_rdkit_smiles_keyer",

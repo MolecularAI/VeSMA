@@ -9,7 +9,6 @@ import warnings
 from collections import Counter
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
-from enum import IntFlag, auto
 from pathlib import Path
 
 import numpy as np
@@ -51,8 +50,18 @@ from .hydrogens import (
     hydrogens_after_edit,
     hydrogens_for_written_state,
 )
-from .loading import cache_dir, cached_function, parallel_map, resolve_cache
+from .loading import cache_dir, cached_function, resolve_cache
+from .parallel import parallel_map_processes, resolve_n_jobs
 from .parsing.errors import SmartsError
+from .processing import (
+    DEFAULT_REACTION_PROCESSING,
+    GPU_PARITY_REACTION_PROCESSING,
+    MoleculeProcessing,
+    ReactionProcessing,
+    processing_closure,
+    required_query_processing,
+    ring_descriptors_for,
+)
 from .rejection import (
     ChemistryRejection,
     RejectionCounts,
@@ -69,38 +78,6 @@ AtomIndexPairs = np.ndarray[tuple[int, int], np.dtype[np.int32]]  # (n_edges, 2)
 AtomMapVector = np.ndarray[tuple[int], np.dtype[np.int32]]
 ReactionMapping = np.ndarray[tuple[int], np.dtype[np.int32]]
 PrecursorSignature = tuple[tuple[bytes, bytes, bytes, bytes], ...]
-
-
-class MoleculeProcessing(IntFlag):
-    """Selectable molecule-processing operations around reaction application.
-
-    Backends own the ordering and implementation of the selected operations.  Keeping
-    the selections separate from their execution stage lets the policy grow to cover
-    pre-match perception and representation transforms without replacing matcher APIs.
-    """
-
-    NONE = 0
-    AROMATICITY = auto()
-    # x, the incident ring-bond count, which every backend can compute exactly.
-    RING_CONNECTIVITY = auto()
-    # R and r from the relevant cycles, independent of atom order on every backend.
-    RING_MEMBERSHIP = auto()
-    RING_DESCRIPTORS = RING_CONNECTIVITY | RING_MEMBERSHIP
-
-
-@dataclass(frozen=True)
-class ReactionProcessing:
-    """Molecule processing requested before matching and after precursor splitting."""
-
-    before_match: MoleculeProcessing = MoleculeProcessing.NONE
-    after_split: MoleculeProcessing = (
-        MoleculeProcessing.AROMATICITY | MoleculeProcessing.RING_DESCRIPTORS
-    )
-
-
-DEFAULT_REACTION_PROCESSING = ReactionProcessing()
-# Both device backends now perceive the same ring descriptors as the CPU reference.
-GPU_PARITY_REACTION_PROCESSING = DEFAULT_REACTION_PROCESSING
 
 
 class UnsupportedReactionError(SmartsError, ChemistryRejection):
@@ -372,6 +349,9 @@ def parse_reaction_smarts(smarts: str) -> ReactionPattern:
     return ReactionPattern(lhs=lhs, rhs=rhs, edit=reaction_edit_from_graphs(lhs, rhs))
 
 
+PARALLEL_REACTION_PARSE_MIN_ITEMS = 256
+
+
 def parse_reaction_smarts_items(
     smarts: tuple[str, ...],
     cache_version: int,
@@ -381,10 +361,13 @@ def parse_reaction_smarts_items(
     del python_version
     if cache_version != REACTION_CACHE_VERSION:
         raise ValueError("Unsupported reaction cache version.")
-    return parallel_map(
+    jobs = resolve_n_jobs(n_jobs)
+    if jobs == 1 or len(smarts) < PARALLEL_REACTION_PARSE_MIN_ITEMS:
+        return tuple(parse_reaction_smarts(item) for item in smarts)
+    return parallel_map_processes(
         parse_reaction_smarts,
         smarts,
-        n_jobs=n_jobs,
+        n_jobs=jobs,
     )
 
 
@@ -1280,11 +1263,20 @@ def precursor_signature(precursors: Iterable[CMol]) -> PrecursorSignature:
     )
 
 
+def required_processing(patterns: Sequence[ReactionPattern]) -> MoleculeProcessing:
+    """Minimum :class:`MoleculeProcessing` needed on targets to match ``patterns``."""
+    return required_query_processing([pattern.lhs for pattern in patterns])
+
+
 __all__ = [
+    "DEFAULT_REACTION_PROCESSING",
+    "GPU_PARITY_REACTION_PROCESSING",
+    "MoleculeProcessing",
     "PrecursorMappingResult",
     "PrecursorOverflowDiagnostics",
     "ReactionEdit",
     "ReactionPattern",
+    "ReactionProcessing",
     "ReactionTemplate",
     "RetroOutcome",
     "add_precursor_overflow_diagnostics",
@@ -1292,8 +1284,12 @@ __all__ = [
     "precursors_from_mapping",
     "precursors_from_mapping_result",
     "precursor_signature",
+    "processing_closure",
     "reaction_patterns_from_smarts",
     "reaction_pickle_cache_path",
+    "required_processing",
+    "required_query_processing",
+    "ring_descriptors_for",
     "validate_atom_cap",
     "warn_precursor_overflow",
 ]

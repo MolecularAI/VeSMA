@@ -48,6 +48,13 @@ BASE_LITERAL_PATTERN = (
 )
 LITERAL_RE = re.compile(BASE_LITERAL_PATTERN)
 UNBRACKET_RE = re.compile(r"(Cl|Br|[BCNOPSFIbcnopsa\*])")
+SORTED_BOND_TOKENS: tuple[tuple[str, int, int], ...] = tuple(
+    (token, len(token), bond_flags_from_smarts_token(token))
+    for token in sorted(SMARTS_BOND_TOKENS, key=len, reverse=True)
+)
+BOND_FIRST_CHARS: frozenset[str] = frozenset(
+    token[0] for token, _, _ in SORTED_BOND_TOKENS
+)
 
 
 def strip_ignored_chirality(text: str) -> str:
@@ -279,21 +286,21 @@ class CustomParser:
         return self.parse_unbracket_atom()
 
     def parse_bond(self) -> int | None:
+        if self.pos >= self.length or self.text[self.pos] not in BOND_FIRST_CHARS:
+            return None
         flags = 0
         parsed_any = False
 
-        # Sort tokens by length descending to match longest first
-        sorted_tokens = sorted(SMARTS_BOND_TOKENS, key=lambda t: len(t), reverse=True)
-
         while self.pos < self.length:
             matched = False
-            for token in sorted_tokens:
-                if self.text.startswith(token, self.pos):
-                    self.pos += len(token)
-                    flags |= bond_flags_from_smarts_token(token)
-                    parsed_any = True
-                    matched = True
-                    break
+            if self.text[self.pos] in BOND_FIRST_CHARS:
+                for token, token_len, token_flags in SORTED_BOND_TOKENS:
+                    if self.text.startswith(token, self.pos):
+                        self.pos += token_len
+                        flags |= token_flags
+                        parsed_any = True
+                        matched = True
+                        break
 
             if matched:
                 if self.peek() == ",":

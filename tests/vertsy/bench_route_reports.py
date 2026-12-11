@@ -8,16 +8,20 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from vesma.keyer import rdkit_smiles_keyer
+from vesma.keyer import rdkit_smiles_keyer, short_ring_wl_keyer
 
-from .bench_host_aostar import catalogues_of, open_smiles, read_template_rows
-from .catalogue import NOTHING, notes_for
+from .bench_host_aostar import (
+    catalogues_for_leaves,
+    open_smiles,
+    read_template_rows,
+)
+from .catalogue import NOTHING, Catalogues, notes_for
 from .route_report_data import (
     benchmark_target_archive,
     render_report_markdown,
@@ -43,8 +47,22 @@ def preferred_catalogue_path(path: Path) -> Path:
     return path
 
 
-def report_catalogues(manifest: Mapping[str, Any]):
-    """The run's own stock files, reloaded for provenance, or nothing if they are gone."""
+def uses_vesma_stock(manifest: Mapping[str, Any]) -> bool:
+    """True unless the run used the RDKit arm exclusively."""
+    backends = manifest.get("backends") or ()
+    return not backends or any(backend in ("metal", "cpu") for backend in backends)
+
+
+def report_catalogues(
+    manifest: Mapping[str, Any],
+    wanted_keys: Collection[Any],
+) -> Catalogues:
+    """Resolve provenance for ``wanted_keys`` straight from each stock file's cached keys.
+
+    Zero re-keying of stock rows: looks up the few route leaves in the cached
+    :class:`PreparedStock` (preserving all key collisions such as stereoisomers) and
+    streams annotated files once to collect their vendor IDs / notes.
+    """
     paths = [
         preferred_catalogue_path(Path(entry["path"]))
         for entry in manifest["inputs"]["stock"]
@@ -55,7 +73,12 @@ def report_catalogues(manifest: Mapping[str, Any]):
             flush=True,
         )
         return NOTHING
-    return catalogues_of(paths, rdkit_smiles_keyer.from_smiles, n_jobs=1)
+    return catalogues_for_leaves(
+        paths,
+        wanted_keys,
+        use_vesma=uses_vesma_stock(manifest),
+        n_jobs=None,
+    )
 
 
 def template_code_names(manifest: Mapping[str, Any]) -> dict[str, str]:
@@ -110,13 +133,27 @@ def run_archives(root: Path) -> tuple[Path, tuple[dict[str, Any], ...]]:
     )
     smarts, names = template_tables(templates)
     code_names = template_code_names(manifest)
-    catalogues = report_catalogues(manifest)
+    key_of = (
+        short_ring_wl_keyer.from_smiles
+        if uses_vesma_stock(manifest)
+        else rdkit_smiles_keyer.from_smiles
+    )
+    per_record_leaves = [
+        {
+            smiles: key_of(smiles)
+            for node in record["route_records"]
+            for smiles in route_leaves(route_from_archive(node))
+        }
+        for record in records
+    ]
+    all_leaf_keys = {key for leaves in per_record_leaves for key in leaves.values()}
+    catalogues = report_catalogues(manifest, all_leaf_keys)
     supplied = list(open_smiles(Path(manifest["inputs"]["targets"]["path"])))
     archive_dir = root / "route-archive"
     archive_dir.mkdir(parents=True, exist_ok=True)
     archives = []
 
-    for index, record in enumerate(records, start=1):
+    for index, (record, leaves) in enumerate(zip(records, per_record_leaves), start=1):
         metadata = {
             "target_index": index,
             "input_target": (
@@ -129,11 +166,6 @@ def run_archives(root: Path) -> tuple[Path, tuple[dict[str, Any], ...]]:
             "template_smarts": smarts,
             "template_names": {str(rule): name for rule, name in names.items()},
             "template_code_names": code_names,
-        }
-        leaves = {
-            smiles: rdkit_smiles_keyer.from_smiles(smiles)
-            for node in record["route_records"]
-            for smiles in route_leaves(route_from_archive(node))
         }
         archive = benchmark_target_archive(
             record,

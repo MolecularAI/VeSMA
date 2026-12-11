@@ -99,7 +99,7 @@ Example needs stock. Fetch, for example, Enamine Building Blocks from [ChemDOTS 
 make tests/data/external/chemdots-stock/processed/chemdots_enamine_bbs_annotated.smi.bz2
 ```
 
-The first run computes molecular deduplication keys and similarity fingerprints for the full stock, and compiles the templates. Keys, fingerprints, and compiled templates are cached, so subsequent runs reuse computed values. Expect about 10 minutes of preprocessing on the first run; subsequent cache reading takes just a few seconds.
+The first run computes molecular deduplication keys and similarity fingerprints for the full stock, and compiles the templates. Keys, fingerprints, and compiled templates are cached, so subsequent runs reuse computed values. Expect about 20–30 seconds of preprocessing on the first run with Apple Metal (or ~2–3 minutes on multi-core CPU); subsequent cache reading takes just a few seconds.
 
 ```bash
 # Search for the first 10 targets in n1-targets.smi.gz.

@@ -165,10 +165,6 @@ def test_gpu_parity_processing_perceives_relevant_rings(
 @pytest.mark.parametrize(
     "processing, message",
     [
-        (
-            ReactionProcessing(before_match=MoleculeProcessing.AROMATICITY),
-            "before_match is not implemented",
-        ),
         (ReactionProcessing(after_split=MoleculeProcessing.NONE), "must include"),
     ],
 )
@@ -180,6 +176,30 @@ def test_cpu_reaction_processing_rejects_unimplemented_combinations(
 
     with pytest.raises(ValueError, match=message):
         CpuReactionMatcher((reaction,), processing=processing)
+
+
+def test_cpu_reaction_processing_before_match_upgrades_partial_molecules() -> None:
+    """Deferred ring perception: STOCK-perceived inputs upgrade cleanly before matching."""
+    stock_mol = cmol_from_smiles("c1ccccc1OC", processing=MoleculeProcessing.STOCK)[0]
+    assert stock_mol.R.tolist() == [-1] * stock_mol.atom_count
+    assert stock_mol.r.tolist() == [-1] * stock_mol.atom_count
+    assert stock_mol.x.tolist() == [-1] * stock_mol.atom_count
+
+    # Pattern explicitly queries ring membership (R1, r6) and ring connectivity (x2).
+    reaction = parse_reaction_smarts("[c;R1;r6;x2:1][O:2][C:3]>>[c:1][O:2].[C:3]")
+    matcher = CpuReactionMatcher(
+        (reaction,),
+        processing=ReactionProcessing(
+            before_match=MoleculeProcessing.RING_DESCRIPTORS,
+            after_split=MoleculeProcessing.STOCK,
+        ),
+    )
+
+    precursors, hits = matcher.match([stock_mol], n_jobs=1)
+    assert len(hits) == 2
+    ring = next(p for p in precursors if p.atom_count > 1)
+    assert ring.R.tolist() == [-1] * ring.atom_count
+    assert ring.x.tolist() == [-1] * ring.atom_count
 
 
 def test_generate_precursors_refuses_application_with_oversize_precursor() -> None:

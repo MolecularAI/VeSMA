@@ -23,6 +23,7 @@ from .cuda_prune import (
 from .gmol import GMol
 from .gpu_atom_masks import pack_atom_masks
 from .limits import CUDA_EDITED_ATOM_CAP, GPU_MATCH_ATOM_CAP, GPU_PRECURSOR_ATOM_CAP
+from .processing import MoleculeProcessing, processing_closure
 from .reaction import ReactionPattern
 from .rejection import RejectionCounts, no_rejections
 
@@ -1430,6 +1431,13 @@ __device__ bool ring_membership(ChemistryScratch& s, int n) {
     return true;
 }
 
+// Bit values matching vesma.processing.MoleculeProcessing.
+#define PROC_AROMATICITY       1u
+#define PROC_RING_CONNECTIVITY 2u
+#define PROC_RING_MEMBERSHIP   4u
+#define PROC_HYDROGENS         8u
+#define PROC_VALENCE           16u
+
 // Re-perceive aromaticity and refresh degree/H/valence atom invariants on the
 // contiguous component s.comp_words / s.comp_bonds. Mirrors
 // normalize_aromaticity_and_hydrogens in cuda_retro.py.
@@ -1437,8 +1445,17 @@ __device__ unsigned int normalize_frozen_aromaticity_and_hydrogens(
     ChemistryScratch& s,
     int n,
     const unsigned int* config_index,
-    const unsigned int* config_rows
+    const unsigned int* config_rows,
+    unsigned int processing_flags
 ) {
+    unsigned int flags = processing_flags;
+    if ((flags & PROC_RING_MEMBERSHIP) != 0u) flags |= PROC_RING_CONNECTIVITY;
+    if ((flags & (PROC_AROMATICITY | PROC_VALENCE)) != 0u) flags |= PROC_HYDROGENS;
+    const bool compute_arom = (flags & PROC_AROMATICITY) != 0u;
+    const bool compute_valence = (flags & PROC_VALENCE) != 0u;
+    const bool compute_ring_conn = (flags & PROC_RING_CONNECTIVITY) != 0u;
+    const bool compute_ring_mem = (flags & PROC_RING_MEMBERSHIP) != 0u;
+
     for (int atom = 0; atom < n; ++atom) {
         s.z[atom] = exact_z_from_words(
             s.comp_words[atom][0], s.comp_words[atom][1],
@@ -1446,69 +1463,71 @@ __device__ unsigned int normalize_frozen_aromaticity_and_hydrogens(
         s.charge[atom] = charge_from_mask(s.comp_words[atom][5]);
     }
 
-    const unsigned int refusal =
-        perceive_frozen_aromaticity_device(s, n, config_index, config_rows);
-    if (refusal != REJECT_NONE) return refusal;
+    if (compute_arom) {
+        const unsigned int refusal =
+            perceive_frozen_aromaticity_device(s, n, config_index, config_rows);
+        if (refusal != REJECT_NONE) return refusal;
 
-    for (int atom = 0; atom < n; ++atom) {
-        s.comp_words[atom][4] =
-            (((s.atom_mask >> atom) & 1ull) != 0ull) ? AROMATIC : ALIPHATIC;
-    }
-    for (int i = 0; i < n; ++i) {
-        for (int j = 0; j < n; ++j) {
-            const bool aromatic_edge = ((s.edge_rows[i] >> j) & 1ull) != 0ull;
-            s.comp_bonds[i][j] = arom_canonical_bond(s.comp_bonds[i][j], aromatic_edge);
+        for (int atom = 0; atom < n; ++atom) {
+            s.comp_words[atom][4] =
+                (((s.atom_mask >> atom) & 1ull) != 0ull) ? AROMATIC : ALIPHATIC;
+        }
+        for (int i = 0; i < n; ++i) {
+            for (int j = 0; j < n; ++j) {
+                const bool aromatic_edge = ((s.edge_rows[i] >> j) & 1ull) != 0ull;
+                s.comp_bonds[i][j] = arom_canonical_bond(s.comp_bonds[i][j], aromatic_edge);
+            }
         }
     }
 
     // arom_canonical_bond can clear an edge the aromatic reclass refused, so ring
     // topology is read off the final graph rather than the pre-reclass adjacency.
-    for (int atom = 0; atom < n; ++atom) {
-        unsigned long long row = 0ull;
-        for (int other = 0; other < n; ++other) {
-            if (s.comp_bonds[atom][other] != BOND_NONE) row |= 1ull << other;
+    bool rings_known = false;
+    if (compute_ring_conn) {
+        for (int atom = 0; atom < n; ++atom) {
+            unsigned long long row = 0ull;
+            for (int other = 0; other < n; ++other) {
+                if (s.comp_bonds[atom][other] != BOND_NONE) row |= 1ull << other;
+            }
+            s.adjacency[atom] = row;
         }
-        s.adjacency[atom] = row;
+        ring_bond_rows(s, n);
+        if (compute_ring_mem) {
+            rings_known = ring_membership(s, n);
+        }
     }
-    ring_bond_rows(s, n);
-    const bool rings_known = ring_membership(s, n);
 
     for (int atom = 0; atom < n; ++atom) {
         int degree = 0;
-        int heavy_half = 0;
         for (int other = 0; other < n; ++other) {
             const unsigned char bond = s.comp_bonds[atom][other];
             if (bond != BOND_NONE) {
                 degree += 1;
-                heavy_half += heavy_valence_half_from_bond(bond);
             }
         }
-        const int heavy_valence = (heavy_half + 1) / 2;
         // Hydrogen is molecular state decided by the hydrogen law during surgery, not
         // something perception infers, so this is the pinned count carried through.
         const int h_count = s.comp_ph[atom];
         const int explicit_count = s.comp_eh[atom] < 0 ? 0 : s.comp_eh[atom];
 
-        // Every atom the edit produced must occupy a declared closed-shell configuration.
-        // Checking it here, on the perceived graph, is what turns "a template asked for a
-        // state the model does not declare" into a named refusal instead of a molecule
-        // nobody can justify -- an [NH2] with no other bond is an aminyl radical, and the
-        // model has nothing to say about it. The graph valence comes off the selected
-        // configuration rather than being counted beside it, so `v` cannot report a
-        // valence that merely adds up.
-        int order_sum = 0;
-        bool delocalized = false;
-        for (int other = 0; other < n; ++other) {
-            const unsigned char bond = s.comp_bonds[atom][other];
-            if (bond == BOND_NONE) continue;
-            order_sum += arom_bond_order(bond);
-            if ((bond & BOND_AROMATIC) != 0) delocalized = true;
+        if (compute_valence) {
+            int order_sum = 0;
+            bool delocalized = false;
+            for (int other = 0; other < n; ++other) {
+                const unsigned char bond = s.comp_bonds[atom][other];
+                if (bond == BOND_NONE) continue;
+                order_sum += arom_bond_order(bond);
+                if ((bond & BOND_AROMATIC) != 0) delocalized = true;
+            }
+            ConfigRow state;
+            const unsigned int state_status = config_select(
+                config_index, config_rows, s.z[atom], s.charge[atom], degree, order_sum,
+                h_count, delocalized, state);
+            if (state_status != CONFIG_OK) return reject_for_state_failure(state_status);
+            s.comp_words[atom][9] = bucket_mask_exact(state.graph_valence);
+        } else {
+            s.comp_words[atom][9] = 0xFFu;
         }
-        ConfigRow state;
-        const unsigned int state_status = config_select(
-            config_index, config_rows, s.z[atom], s.charge[atom], degree, order_sum,
-            h_count, delocalized, state);
-        if (state_status != CONFIG_OK) return reject_for_state_failure(state_status);
         // Heteroaromatic H is explicit ([nH]-style); aromatic B/C store all H as
         // implicit (degree-derived, never explicit); aliphatic atoms carry the
         // remainder. Mirrors cmol_from_seed_data in vesma/cmol.py.
@@ -1524,16 +1543,15 @@ __device__ unsigned int normalize_frozen_aromaticity_and_hydrogens(
         s.comp_words[atom][6] = bucket_mask_exact(degree);
         s.comp_words[atom][7] = bucket_mask_exact(h_count);
         s.comp_words[atom][8] = bucket_mask_exact(inferred_h);
-        s.comp_words[atom][9] = bucket_mask_exact(state.graph_valence);
         s.comp_words[atom][10] = bucket_mask_exact(degree + h_count);
-        // Relevant cycles, identical to CPU/Metal; caps leave R/r unknown rather than guess.
-        s.comp_words[atom][11] = rings_known
+        // Relevant cycles, identical to CPU/Metal; caps or omitted flags leave R/r/x unknown.
+        s.comp_words[atom][11] = (compute_ring_mem && rings_known)
             ? bucket_mask_exact(min((int)s.ring_count[atom], 7)) : WILDCARD;
-        s.comp_words[atom][12] = rings_known
+        s.comp_words[atom][12] = (compute_ring_mem && rings_known)
             ? bucket_mask_exact(min((int)s.ring_smallest[atom], 7)) : WILDCARD;
         s.comp_words[atom][ISOTOPE_WORD] =
             (s.comp_words[atom][ISOTOPE_WORD] & ISOTOPE_FIELD)
-            | bucket_mask_exact(__popcll(s.ring_rows[atom]));
+            | (compute_ring_conn ? bucket_mask_exact(__popcll(s.ring_rows[atom])) : 0xFFu);
     }
     return REJECT_NONE;
 }
@@ -1792,7 +1810,8 @@ __device__ unsigned int normalize_aromaticity_and_hydrogens(
     int implicit_h[CUDA_BUCKET_SIZE],
     int atom_count,
     const unsigned int* config_index,
-    const unsigned int* config_rows
+    const unsigned int* config_rows,
+    unsigned int processing_flags
 ) {
     ChemistryScratch s;
     for (int atom = 0; atom < atom_count; ++atom) {
@@ -1812,18 +1831,21 @@ __device__ unsigned int normalize_aromaticity_and_hydrogens(
             : explicit_count + implicit_h[atom];
     }
     const unsigned int refusal = normalize_frozen_aromaticity_and_hydrogens(
-        s, atom_count, config_index, config_rows
+        s, atom_count, config_index, config_rows, processing_flags
     );
     if (refusal != REJECT_NONE) return refusal;
+    const bool compute_ring_conn =
+        (processing_flags & (PROC_RING_CONNECTIVITY | PROC_RING_MEMBERSHIP)) != 0u;
     for (int atom = 0; atom < atom_count; ++atom) {
         for (int word = 0; word < ATOM_WORD_COUNT; ++word) {
             atoms[atom][word] = s.comp_words[atom][word];
         }
         for (int other = 0; other < atom_count; ++other) {
             const unsigned char bond = s.comp_bonds[atom][other];
-            const unsigned char topology =
-                ((s.ring_rows[atom] >> other) & 1ull) != 0ull
-                    ? BOND_TOPOLOGY_RING : BOND_TOPOLOGY_CHAIN;
+            const unsigned char topology = compute_ring_conn
+                ? (((s.ring_rows[atom] >> other) & 1ull) != 0ull
+                    ? BOND_TOPOLOGY_RING : BOND_TOPOLOGY_CHAIN)
+                : (BOND_TOPOLOGY_RING | BOND_TOPOLOGY_CHAIN);
             bonds[atom][other] =
                 bond == BOND_NONE ? BOND_NONE : (unsigned char)(bond | topology);
         }
@@ -2494,7 +2516,8 @@ __global__ void perceive_component_molecules(
     unsigned long long* component_rejections,
     const int* precursor_assignment_ids,
     const int assignment_index_offset,
-    const int molecule_count
+    const int molecule_count,
+    const unsigned int processing_flags
 ) {
     const int molecule_idx = blockIdx.x;
     const int tid = threadIdx.x;
@@ -2540,7 +2563,8 @@ __global__ void perceive_component_molecules(
         implicit_h,
         atom_count,
         config_index,
-        config_rows
+        config_rows,
+        processing_flags
     );
     if (refusal != REJECT_NONE) {
         // Several components of one application can fail for different reasons. CPU
@@ -3693,8 +3717,9 @@ def perceive_cuda_retro(
     result: CudaRetroResult,
     *,
     threads_per_block: int = 32,
+    processing: MoleculeProcessing = MoleculeProcessing.FULL,
 ) -> CudaRetroResult:
-    """Perceive aromaticity and hydrogens for raw precursor components in-place."""
+    """Perceive aromaticity, hydrogens, and optional ring descriptors for precursor components."""
     cp = _require_cupy()
     molecule_count = int(result.precursor_atom_counts_device.size)
     if molecule_count == 0:
@@ -3740,6 +3765,7 @@ def perceive_cuda_retro(
             result.precursor_assignment_ids_device,
             np.int32(result.assignment_start),
             np.int32(molecule_count),
+            np.uint32(int(processing_closure(processing))),
         ),
     )
     cp.cuda.Stream.null.synchronize()

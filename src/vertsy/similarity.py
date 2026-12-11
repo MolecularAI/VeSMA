@@ -38,9 +38,11 @@ from typing import Any, Generic, Protocol, cast
 
 import numpy as np
 
-from vesma.circularfp import CircularFingerprintConfig, circular_fingerprint_words
+from vesma.circularfp import (
+    CircularFingerprintConfig,
+    cmol_circular_fingerprint_words,
+)
 from vesma.cmol import CMol
-from vesma.cmol_builder import gmol_from_cmol
 from vesma.keyer import Keyer
 from vesma.packed_circularfp import (
     NEAREST_BUDGET_BYTES,
@@ -258,10 +260,7 @@ def cmol_circular_words(
     if not molecules:
         return np.zeros((0, config.n_bits // 64), dtype=np.uint64)
     return np.stack(
-        [
-            circular_fingerprint_words(gmol_from_cmol(molecule), config)
-            for molecule in molecules
-        ]
+        [cmol_circular_fingerprint_words(molecule, config) for molecule in molecules]
     )
 
 

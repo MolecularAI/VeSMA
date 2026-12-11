@@ -59,6 +59,7 @@ from .configurations import (
 )
 from .gmol import GMol
 from .gmol_atoms import AROMATIC
+from .identity import MolSeed
 from .limits import (
     ATOM_MASK_WORD_COUNT,
     GPU_MATCH_ATOM_CAP,
@@ -72,6 +73,7 @@ from .metal_matcher import (
     pair_index_array,
 )
 from .metal_runtime import i32_ptr, load_metal_dylib, u8_ptr, u32_ptr
+from .processing import MoleculeProcessing, processing_closure
 from .reaction import ReactionPattern
 from .rejection import RejectionCounts, no_rejections
 
@@ -82,9 +84,14 @@ __all__ = [
     "CONFIG_Z_SPAN",
     "MAX_COMPONENTS_PER_ASSIGNMENT",
     "REJECTION_NONE",
+    "MetalPerceptionResult",
     "MetalRetroConstructor",
+    "PackedSeedBatch",
     "ReactionData",
     "configuration_table",
+    "metal_perceive_batch",
+    "metal_wl_hash",
+    "pack_mol_seeds",
     "probe_configurations",
     "probe_retro_pipelines",
     "reaction_data_from_pattern",
@@ -299,6 +306,27 @@ def _load_metal_library() -> ctypes.CDLL:
     lib.vesma_metal_retro_probe.argtypes = [ctypes.POINTER(ctypes.c_uint64)]
     lib.vesma_metal_retro_probe.restype = ctypes.c_int
 
+    lib.vesma_metal_perceive_molecules.argtypes = [
+        ctypes.POINTER(ctypes.c_int16),  # in_z
+        ctypes.POINTER(ctypes.c_int16),  # in_m
+        ctypes.POINTER(ctypes.c_int8),  # in_c
+        ctypes.POINTER(ctypes.c_int16),  # in_explicit_h
+        ctypes.POINTER(ctypes.c_int16),  # in_implicit_h
+        ctypes.POINTER(ctypes.c_uint8),  # in_bonds
+        ctypes.POINTER(ctypes.c_uint32),  # in_atom_counts
+        ctypes.c_uint32,  # molecule_count
+        ctypes.c_uint32,  # processing_flags
+        ctypes.POINTER(ctypes.c_uint32),  # config_index
+        ctypes.c_uint32,  # config_index_count
+        ctypes.POINTER(ctypes.c_uint32),  # config_rows
+        ctypes.c_uint32,  # config_row_count
+        ctypes.POINTER(ctypes.c_uint32),  # out_atoms
+        ctypes.POINTER(ctypes.c_uint8),  # out_bonds
+        ctypes.POINTER(ctypes.c_uint32),  # out_rejections
+        ctypes.POINTER(ctypes.c_double),  # out_seconds
+    ]
+    lib.vesma_metal_perceive_molecules.restype = ctypes.c_int
+
     _LIBRARY_INSTANCE = lib
     return lib
 
@@ -353,6 +381,165 @@ class MetalRetroOutput:
     atoms: np.ndarray
     bonds: np.ndarray
     atom_counts: np.ndarray
+
+
+@dataclass(frozen=True)
+class PackedSeedBatch:
+    """Contiguous padded arrays of unperceived :class:`MolSeed` molecules (up to 64 atoms each)."""
+
+    z: np.ndarray  # (N, 64) int16
+    m: np.ndarray  # (N, 64) int16
+    c: np.ndarray  # (N, 64) int8
+    explicit_h: np.ndarray  # (N, 64) int16
+    implicit_h: np.ndarray  # (N, 64) int16
+    bonds: np.ndarray  # (N, 64 * 64) uint8
+    atom_counts: np.ndarray  # (N,) uint32
+
+    def __len__(self) -> int:
+        return int(self.atom_counts.shape[0])
+
+
+@dataclass(frozen=True)
+class MetalPerceptionResult:
+    """Output of :func:`metal_perceive_batch`: perceived packed batch plus per-molecule refusals."""
+
+    atoms: np.ndarray  # (N, 64 * 14) uint32
+    bonds: np.ndarray  # (N, 64 * 64) uint8
+    atom_counts: np.ndarray  # (N,) uint32
+    rejection_reasons: np.ndarray  # (N,) uint32 (REJECTION_NONE when accepted)
+    seconds: float
+
+
+def pack_mol_seeds(seeds: Sequence[MolSeed]) -> PackedSeedBatch:
+    """Pack a sequence of ``<= 64``-atom :class:`MolSeed` objects for device perception."""
+    count = len(seeds)
+    z = np.zeros((count, GPU_MATCH_ATOM_CAP), dtype=np.int16)
+    m = np.zeros((count, GPU_MATCH_ATOM_CAP), dtype=np.int16)
+    c = np.zeros((count, GPU_MATCH_ATOM_CAP), dtype=np.int8)
+    explicit_h = np.zeros((count, GPU_MATCH_ATOM_CAP), dtype=np.int16)
+    implicit_h = np.full((count, GPU_MATCH_ATOM_CAP), -1, dtype=np.int16)
+    bonds = np.zeros((count, GPU_MATCH_ATOM_CAP * GPU_MATCH_ATOM_CAP), dtype=np.uint8)
+    atom_counts = np.zeros(count, dtype=np.uint32)
+    bonds_view = bonds.reshape(count, GPU_MATCH_ATOM_CAP, GPU_MATCH_ATOM_CAP)
+
+    for idx, seed in enumerate(seeds):
+        k = seed.atom_count
+        if k > GPU_MATCH_ATOM_CAP:
+            raise ValueError(
+                f"pack_mol_seeds supports at most {GPU_MATCH_ATOM_CAP} atoms; got {k}."
+            )
+        atom_counts[idx] = k
+        if k == 0:
+            continue
+        z[idx, :k] = seed.Z
+        m[idx, :k] = seed.M
+        c[idx, :k] = seed.C
+        explicit_h[idx, :k] = seed.explicit_h
+        implicit_h[idx, :k] = seed.implicit_h
+        bonds_view[idx, :k, :k] = seed.bonds
+
+    return PackedSeedBatch(
+        z=z,
+        m=m,
+        c=c,
+        explicit_h=explicit_h,
+        implicit_h=implicit_h,
+        bonds=bonds,
+        atom_counts=atom_counts,
+    )
+
+
+METAL_PERCEIVE_CHUNK_ROWS = 4096
+
+
+def metal_perceive_batch(
+    batch: PackedSeedBatch,
+    *,
+    processing: MoleculeProcessing = MoleculeProcessing.FULL,
+    chunk_size: int = METAL_PERCEIVE_CHUNK_ROWS,
+) -> MetalPerceptionResult:
+    """Perceive a packed batch of unperceived molecule seeds on Apple Metal.
+
+    Automatically chunks dispatches to bound the per-molecule device scratch pool while
+    preserving exact 1-to-1 ordering and refusal codes.
+    """
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be positive.")
+    count = len(batch)
+    out_atoms = np.zeros(
+        (count, GPU_MATCH_ATOM_CAP * ATOM_MASK_WORD_COUNT), dtype=np.uint32
+    )
+    out_bonds = np.zeros(
+        (count, GPU_MATCH_ATOM_CAP * GPU_MATCH_ATOM_CAP), dtype=np.uint8
+    )
+    out_rejections = np.full(count, REJECTION_NONE, dtype=np.uint32)
+    counts = np.ascontiguousarray(batch.atom_counts, dtype=np.uint32)
+    if count == 0:
+        return MetalPerceptionResult(
+            atoms=out_atoms,
+            bonds=out_bonds,
+            atom_counts=counts,
+            rejection_reasons=out_rejections,
+            seconds=0.0,
+        )
+
+    lib = _load_metal_library()
+    config_index, config_rows = configuration_table()
+    flags = int(processing_closure(processing))
+    z_arr = np.ascontiguousarray(batch.z, dtype=np.int16)
+    m_arr = np.ascontiguousarray(batch.m, dtype=np.int16)
+    c_arr = np.ascontiguousarray(batch.c, dtype=np.int8)
+    eh_arr = np.ascontiguousarray(batch.explicit_h, dtype=np.int16)
+    ih_arr = np.ascontiguousarray(batch.implicit_h, dtype=np.int16)
+    b_arr = np.ascontiguousarray(batch.bonds, dtype=np.uint8)
+
+    total_seconds = 0.0
+    for start in range(0, count, chunk_size):
+        stop = min(count, start + chunk_size)
+        n_chunk = stop - start
+        z_slice = np.ascontiguousarray(z_arr[start:stop])
+        m_slice = np.ascontiguousarray(m_arr[start:stop])
+        c_slice = np.ascontiguousarray(c_arr[start:stop])
+        eh_slice = np.ascontiguousarray(eh_arr[start:stop])
+        ih_slice = np.ascontiguousarray(ih_arr[start:stop])
+        b_slice = np.ascontiguousarray(b_arr[start:stop])
+        cnt_slice = np.ascontiguousarray(counts[start:stop])
+        atoms_slice = out_atoms[start:stop]
+        bonds_slice = out_bonds[start:stop]
+        rej_slice = out_rejections[start:stop]
+        kernel_seconds = ctypes.c_double(0.0)
+        ok = lib.vesma_metal_perceive_molecules(
+            z_slice.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+            m_slice.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+            c_slice.ctypes.data_as(ctypes.POINTER(ctypes.c_int8)),
+            eh_slice.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+            ih_slice.ctypes.data_as(ctypes.POINTER(ctypes.c_int16)),
+            u8_ptr(b_slice),
+            u32_ptr(cnt_slice),
+            ctypes.c_uint32(n_chunk),
+            ctypes.c_uint32(flags),
+            u32_ptr(config_index),
+            ctypes.c_uint32(len(config_index)),
+            u32_ptr(config_rows),
+            ctypes.c_uint32(len(config_rows)),
+            u32_ptr(atoms_slice),
+            u8_ptr(bonds_slice),
+            u32_ptr(rej_slice),
+            ctypes.byref(kernel_seconds),
+        )
+        if not ok:
+            error = lib.vesma_metal_retro_last_error()
+            msg = error.decode("utf-8") if error else "Unknown Metal perception error"
+            raise RuntimeError(f"Metal perception failed: {msg}")
+        total_seconds += float(kernel_seconds.value)
+
+    return MetalPerceptionResult(
+        atoms=out_atoms,
+        bonds=out_bonds,
+        atom_counts=counts,
+        rejection_reasons=out_rejections,
+        seconds=total_seconds,
+    )
 
 
 @dataclass(frozen=True)

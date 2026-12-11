@@ -180,6 +180,12 @@ from vertsy.similarity import (
     packed_nearest_stock,
     packed_stock,
 )
+from vertsy.stock import (
+    PreparedStock,
+    intersect_prepared_stocks,
+    prepare_rdkit_stock,
+    prepare_vesma_stock,
+)
 from vertsy.store.numpy_store import NumpyExpansionStore
 from vertsy.template_lint import duplicates, lint
 from vertsy.tropical import tropical_valuation
@@ -194,7 +200,6 @@ from vesma.circularfp import (
 )
 from vesma.keyer import cmol_rdkit_smiles_keyer, short_ring_wl_keyer
 from vesma.loading import cached_function
-from vesma.parallel import parallel_map
 from vesma.rejection import ChemistryRejection
 
 from .catalogue import Catalogue, Catalogues, merge
@@ -350,6 +355,8 @@ FINGERPRINT_BITS = int(
 FINGERPRINT = CircularFingerprintConfig(n_bits=FINGERPRINT_BITS, radius=2)
 ECFP4_BITS = FINGERPRINT_BITS
 STOCK_CACHE_VERSION = 2
+VESMA_STOCK_CACHE_VERSION = 3
+RDKIT_STOCK_CACHE_VERSION = 3
 # Route enumeration is a cartesian product over per-precursor options, so the report is
 # capped rather than complete. Routes come out ranked by utility, so a smaller cap keeps the
 # best ones and only drops the tail; `AOSTAR_HOST_ROUTE_CAP` lowers it for a readable report.
@@ -819,14 +826,40 @@ def annotated_catalogue(path: Path) -> bool:
     return False
 
 
+def unique_file_smiles(path: Path) -> tuple[str, ...]:
+    """Deduplicated column-0 SMILES for one file in appearance order."""
+    seen: set[str] = set()
+    rows: list[str] = []
+    for smiles in open_smiles(path):
+        if smiles not in seen:
+            seen.add(smiles)
+            rows.append(smiles)
+    return tuple(rows)
+
+
 def prepare_labelled_slices(
     slices: Sequence[tuple[Path, tuple[str, ...]]], n_jobs: int | None
 ) -> list[tuple[Path, Stock]]:
-    """:func:`prepare_slices`, keeping the file each prepared part came from.
+    """Prepare both VeSMA and RDKit stocks and keep their common rows, per file slice."""
+    return prepare_labelled_slices_for_backends(
+        slices, backends=("metal", "rdkit"), n_jobs=n_jobs
+    )
 
-    Split out rather than folded in because the parts are what :func:`merge_stocks` wants and the
-    paths are what a report wants, and one caller needs each. Both walk the same loop once.
+
+def prepare_labelled_slices_for_backends(
+    slices: Sequence[tuple[Path, tuple[str, ...]]],
+    backends: Collection[str],
+    n_jobs: int | None = None,
+) -> list[tuple[Path, Stock]]:
+    """Prepare only the stock representation(s) required by ``backends``.
+
+    Single-backend runs build only that backend's :class:`PreparedStock` (so a Metal-only
+    run never touches RDKit). Head-to-head runs covering both VeSMA and RDKit build both
+    independently cached stocks and intersect them by ``kept_indices`` so every arm
+    searches the exact same catalogue rows.
     """
+    needs_vesma = any(backend in ("metal", "cpu") for backend in backends)
+    needs_rdkit = "rdkit" in backends
     parts: list[tuple[Path, Stock]] = []
 
     for path, rows in slices:
@@ -834,7 +867,14 @@ def prepare_labelled_slices(
             continue
 
         try:
-            parts.append((path, cached_stock(rows, n_jobs)))
+            if needs_vesma and needs_rdkit:
+                vesma_part = cached_vesma_stock(rows, n_jobs)
+                rdkit_part = cached_rdkit_stock(rows, n_jobs)
+                parts.append((path, stock_from_pair(vesma_part, rdkit_part)))
+            elif needs_vesma:
+                parts.append((path, stock_from_vesma(cached_vesma_stock(rows, n_jobs))))
+            elif needs_rdkit:
+                parts.append((path, stock_from_rdkit(cached_rdkit_stock(rows, n_jobs))))
         except ValueError:
             print(f"stock: {path.name} contributed no usable row, skipped", flush=True)
 
@@ -842,18 +882,7 @@ def prepare_labelled_slices(
 
 
 ANNOTATED_CATALOGUE_ROWS = 2_000_000
-"""How large an *annotated* catalogue this re-keys for a report before giving up on its notes.
-
-A cost guard, not the criterion -- :func:`annotated_catalogue` decides, by whether a file says
-anything after the SMILES at all. The vendored ChemoDOTS and PaRoutes files are bare SMILES, so
-for them there is nothing to recover and their prepared keys already say all there is to say.
-
-The limit admits the full annotated ChemoDOTS catalogue at 988k rows, because that is what it
-exists for. ``enamine-annotated`` costs one more keying pass, about the length of stock
-preparation and paid once per report, against a render that takes minutes. Past the limit a run
-prints that it is naming molecules by file only, rather than quietly spending longer keying the
-catalogue than it spent searching.
-"""
+"""Legacy cap for eager full-file re-keying in :func:`catalogues_of`."""
 
 
 def read_stock_rows(path: Path) -> Iterator[tuple[str, str]]:
@@ -878,10 +907,10 @@ def merge_stocks(parts: Sequence[Stock]) -> Stock:
     prepared, so the parts are disjoint by construction and concatenating them reproduces
     exactly what preparing the merged tuple would have produced.
     """
-    usable = [part for part in parts if part.wl_keys]
+    usable = [part for part in parts if part.wl_keys or part.rdkit_keys]
 
     if not usable:
-        raise ValueError("no stock row could be read by both toolkits.")
+        raise ValueError("no stock row could be read.")
 
     refusals: Counter[str] = Counter()
 
@@ -898,6 +927,63 @@ def merge_stocks(parts: Sequence[Stock]) -> Stock:
     )
 
 
+def catalogues_for_leaves(
+    paths: Sequence[Path],
+    wanted_keys: Collection[Any],
+    *,
+    use_vesma: bool = True,
+    n_jobs: int | None = None,
+) -> Catalogues:
+    """Build report :class:`Catalogues` for ``wanted_keys`` directly from cached stock keys.
+
+    Zero chemistry re-keying: scans each file's cached :class:`PreparedStock` to find every
+    row whose key appears in ``wanted_keys`` (automatically preserving stereoisomer and other
+    key collisions), then streams annotated files once to collect all matching vendor IDs /
+    notes. Works for any catalogue size with no row cap.
+    """
+    wanted = frozenset(wanted_keys)
+    parts: list[Catalogue] = []
+    for path in paths:
+        file_smiles = unique_file_smiles(path)
+        if not file_smiles:
+            continue
+        try:
+            prepared: PreparedStock[Any] = (
+                cached_vesma_stock(file_smiles, n_jobs)
+                if use_vesma
+                else cached_rdkit_stock(file_smiles, n_jobs)
+            )
+        except ValueError:
+            continue
+
+        matched_smiles_to_key: dict[str, Any] = {}
+        matched_keys: set[Any] = set()
+        for key, row_idx in zip(prepared.keys, prepared.kept_indices.tolist()):
+            if key in wanted:
+                matched_keys.add(key)
+                matched_smiles_to_key[file_smiles[row_idx]] = key
+
+        notes: dict[Any, tuple[str, ...]] = {}
+        if matched_smiles_to_key and annotated_catalogue(path):
+            for smiles, rest in read_stock_rows(path):
+                key = matched_smiles_to_key.get(smiles)
+                if key is None:
+                    continue
+                note = f"{path.name}: {rest}" if rest else path.name
+                existing = notes.get(key, ())
+                if note not in existing:
+                    notes[key] = (*existing, note)
+
+        parts.append(
+            Catalogue(
+                name=path.name,
+                keys=frozenset(matched_keys),
+                notes=notes,
+            )
+        )
+    return merge(*parts)
+
+
 def catalogues_of(
     paths: Sequence[Path],
     key_of: Callable[[str], Any],
@@ -909,11 +995,6 @@ def catalogues_of(
     Built for a *report*, after the search, which is why it can afford to keep every file's keys
     separately: a molecule three suppliers carry should be reported three times, and the merged
     index the search uses deduplicated before anything was prepared so it can only name the first.
-
-    Preparation is the same cached, per-file work the search did -- about 11 s warm over a million
-    rows, against a report that spends minutes rendering -- so nothing is keyed twice within a
-    file. Annotated files are re-keyed through ``key_of`` on top of that, because their row text is
-    the point and a few hundred rows cost nothing.
     """
     parts = []
     for path, prepared in prepare_labelled_slices(stock_slices(paths, limit), n_jobs):
@@ -2443,7 +2524,7 @@ class StockRow:
 
 @dataclass(frozen=True)
 class Stock:
-    """The shared catalogue: both arms' keys and fingerprints over exactly the same rows."""
+    """Prepared catalogue for one arm (single-backend) or both arms (head-to-head)."""
 
     wl_keys: tuple[tuple[int, int], ...]
     wl_fingerprints: np.ndarray
@@ -2455,6 +2536,86 @@ class Stock:
     @property
     def refused(self) -> int:
         return sum(self.refusals.values())
+
+    @property
+    def usable(self) -> int:
+        return len(self.wl_keys) or len(self.rdkit_keys)
+
+
+def stock_from_vesma(prepared: PreparedStock[tuple[int, int]]) -> Stock:
+    """Wrap a VeSMA :class:`PreparedStock` with empty RDKit arrays (single-backend run)."""
+    return Stock(
+        wl_keys=prepared.keys,
+        wl_fingerprints=prepared.fingerprints,
+        rdkit_keys=(),
+        rdkit_fingerprints=np.zeros((0, ECFP4_BITS // 64), dtype=np.uint64),
+        row_count=prepared.row_count,
+        refusals=prepared.refusals,
+    )
+
+
+def stock_from_rdkit(prepared: PreparedStock[str]) -> Stock:
+    """Wrap an RDKit :class:`PreparedStock` with empty VeSMA arrays (single-backend run)."""
+    return Stock(
+        wl_keys=(),
+        wl_fingerprints=np.zeros((0, FINGERPRINT.n_bits // 64), dtype=np.uint64),
+        rdkit_keys=prepared.keys,
+        rdkit_fingerprints=prepared.fingerprints,
+        row_count=prepared.row_count,
+        refusals=prepared.refusals,
+    )
+
+
+def stock_from_pair(
+    vesma_stock: PreparedStock[tuple[int, int]],
+    rdkit_stock: PreparedStock[str],
+) -> Stock:
+    """Intersect independent VeSMA and RDKit stocks onto their common accepted rows."""
+    v_common, r_common = intersect_prepared_stocks(vesma_stock, rdkit_stock)
+    return Stock(
+        wl_keys=v_common.keys,
+        wl_fingerprints=v_common.fingerprints,
+        rdkit_keys=r_common.keys,
+        rdkit_fingerprints=r_common.fingerprints,
+        row_count=v_common.row_count,
+        refusals=v_common.refusals,
+    )
+
+
+def prepare_vesma_stock_cached(
+    smiles: tuple[str, ...],
+    config: CircularFingerprintConfig,
+    cache_version: int,
+    n_jobs: int | None,
+) -> PreparedStock[tuple[int, int]]:
+    if cache_version != VESMA_STOCK_CACHE_VERSION:
+        raise ValueError("Unsupported VeSMA stock cache version.")
+    return prepare_vesma_stock(smiles, config=config, n_jobs=n_jobs)
+
+
+def prepare_rdkit_stock_cached(
+    smiles: tuple[str, ...],
+    n_bits: int,
+    cache_version: int,
+    n_jobs: int | None,
+) -> PreparedStock[str]:
+    if cache_version != RDKIT_STOCK_CACHE_VERSION:
+        raise ValueError("Unsupported RDKit stock cache version.")
+    return prepare_rdkit_stock(smiles, n_bits=n_bits, n_jobs=n_jobs)
+
+
+def cached_vesma_stock(
+    smiles: tuple[str, ...], n_jobs: int | None = None
+) -> PreparedStock[tuple[int, int]]:
+    cached = cached_function(prepare_vesma_stock_cached, ignore=("n_jobs",))
+    return cached(smiles, FINGERPRINT, VESMA_STOCK_CACHE_VERSION, n_jobs)
+
+
+def cached_rdkit_stock(
+    smiles: tuple[str, ...], n_jobs: int | None = None
+) -> PreparedStock[str]:
+    cached = cached_function(prepare_rdkit_stock_cached, ignore=("n_jobs",))
+    return cached(smiles, ECFP4_BITS, RDKIT_STOCK_CACHE_VERSION, n_jobs)
 
 
 def stock_row(
@@ -2499,35 +2660,18 @@ def prepare_stock(
     cache_version: int,
     n_jobs: int | None,
 ) -> Stock:
-    """Parse the catalogue once, for both arms, keeping the rows both toolkits accept.
-
-    One pass rather than one per backend: the per-row work is the union of what the two arms
-    need, so doing it together is both cheaper than two passes and the only way the arms are
-    guaranteed to be searching against the same catalogue.
-    """
+    """Prepare both toolkits' views of ``smiles`` and keep the rows both accept."""
     if cache_version != STOCK_CACHE_VERSION:
         raise ValueError("Unsupported host AO* stock cache version.")
-    rows = parallel_map(
-        partial(stock_row, config=config, n_bits=n_bits),
-        smiles,
-        n_jobs=n_jobs,
-    )
-    kept = [row for row in rows if isinstance(row, StockRow)]
-    if not kept:
-        raise ValueError("no stock row could be read by both toolkits.")
-    return Stock(
-        wl_keys=tuple(row.wl_key for row in kept),
-        wl_fingerprints=np.stack([row.wl_fingerprint for row in kept]),
-        rdkit_keys=tuple(row.rdkit_key for row in kept),
-        rdkit_fingerprints=np.stack([row.rdkit_fingerprint for row in kept]),
-        row_count=len(smiles),
-        refusals=dict(Counter(row for row in rows if not isinstance(row, StockRow))),
-    )
+    vesma_stock = prepare_vesma_stock(smiles, config=config, n_jobs=n_jobs)
+    rdkit_stock = prepare_rdkit_stock(smiles, n_bits=n_bits, n_jobs=n_jobs)
+    return stock_from_pair(vesma_stock, rdkit_stock)
 
 
-def cached_stock(smiles: tuple[str, ...], n_jobs: int | None) -> Stock:
-    cached = cached_function(prepare_stock, ignore=("n_jobs",))
-    return cached(smiles, FINGERPRINT, ECFP4_BITS, STOCK_CACHE_VERSION, n_jobs)
+def cached_stock(smiles: tuple[str, ...], n_jobs: int | None = None) -> Stock:
+    vesma_stock = cached_vesma_stock(smiles, n_jobs)
+    rdkit_stock = cached_rdkit_stock(smiles, n_jobs)
+    return stock_from_pair(vesma_stock, rdkit_stock)
 
 
 # --------------------------------------------------------------------------- backend assembly
@@ -2853,7 +2997,7 @@ def metal_arm(
 
     seconds: dict[str, float] = {}
     started = perf_counter()
-    patterns = reaction_patterns_from_smarts(library.smarts, cache=True, n_jobs=n_jobs)
+    patterns = reaction_patterns_from_smarts(library.smarts, cache=True, n_jobs=None)
     seconds["template_parse"] = perf_counter() - started
 
     started = perf_counter()
@@ -3079,7 +3223,7 @@ def cpu_arm(
 
     seconds: dict[str, float] = {}
     started = perf_counter()
-    patterns = reaction_patterns_from_smarts(library.smarts, cache=True, n_jobs=n_jobs)
+    patterns = reaction_patterns_from_smarts(library.smarts, cache=True, n_jobs=None)
     seconds["template_parse"] = perf_counter() - started
 
     started = perf_counter()
@@ -5265,7 +5409,7 @@ def test_bench_host_aostar(benchmark: Any) -> None:
     library = load_merged_library(rule_sets, extra_templates)
     slices = stock_slices([path for _, path in stocks], stock_limit)
     started = perf_counter()
-    labelled = prepare_labelled_slices(slices, n_jobs)
+    labelled = prepare_labelled_slices_for_backends(slices, chosen, n_jobs=None)
     stock = merge_stocks([part for _, part in labelled])
     # Only a report reads this, and only for the handful of molecules a route ends on, so it is
     # built once here rather than per target. It is a dictionary over keys that already exist.
@@ -5277,7 +5421,7 @@ def test_bench_host_aostar(benchmark: Any) -> None:
         f"rejected_mass_losing={library.rejected_count} "
         f"rejected_duplicate={library.duplicate_count} compiled={len(library.smarts)} "
         f"stock={[name for name, _ in stocks]} rows={stock.row_count} "
-        f"usable={len(stock.wl_keys)} "
+        f"usable={stock.usable} "
         f"refused={stock.refused} {stock.refusals} prepared_in={stock_seconds:.1f}s "
         f"heuristic={heuristic_kind} scan={scan_kind} weight={weight} jobs={n_jobs} "
         "select=committed-application+global "
@@ -5431,7 +5575,7 @@ def test_bench_host_aostar(benchmark: Any) -> None:
             "rule_set_contributions": library.source_counts,
             "stock": tuple(name for name, _ in stocks),
             "stock_rows": stock.row_count,
-            "stock_usable_rows": len(stock.wl_keys),
+            "stock_usable_rows": stock.usable,
             "stock_refusals": stock.refusals,
             "stock_prepare_seconds": stock_seconds,
             "stock_limit": stock_limit,

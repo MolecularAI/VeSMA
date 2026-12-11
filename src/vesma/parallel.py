@@ -5,6 +5,7 @@ import multiprocessing as mp
 import os
 import weakref
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import Any
 
 import joblib
@@ -15,7 +16,9 @@ __all__ = [
     "effective_n_jobs",
     "parallel_chunks",
     "parallel_map",
+    "parallel_map_chunks",
     "parallel_map_fork",
+    "parallel_map_processes",
     "resolve_n_jobs",
     "validate_n_jobs",
 ]
@@ -84,6 +87,70 @@ def parallel_map[T, U](
                 joblib.delayed(function)(item) for item in items
             )
         )
+
+
+def map_chunk[T, U](function: Callable[[T], U], chunk: tuple[T, ...]) -> tuple[U, ...]:
+    """Apply ``function`` to every item in a chunk (top-level picklable worker helper)."""
+    return tuple(function(item) for item in chunk)
+
+
+def parallel_map_chunks[T, U](
+    chunk_function: Callable[[tuple[T, ...]], U],
+    items: Sequence[T],
+    *,
+    n_jobs: int | None = None,
+    chunk_size: int | None = None,
+    chunks_per_worker: int = 4,
+) -> tuple[U, ...]:
+    """Map ``chunk_function`` over chunks of ``items`` using a ``spawn`` process pool.
+
+    Avoids both Python GIL serialization (which slows CPU-bound pure-Python work under
+    thread pools) and macOS ``fork``-after-Metal/Objective-C hazards. Runs inline when
+    ``n_jobs == 1`` or when everything fits in a single chunk.
+    """
+    if not items:
+        return ()
+    jobs = resolve_n_jobs(n_jobs)
+    if chunk_size is not None:
+        chunks = chunked(items, chunk_size)
+    else:
+        chunks = parallel_chunks(
+            items, n_jobs=jobs, chunks_per_worker=chunks_per_worker
+        )
+    if jobs == 1 or len(chunks) <= 1:
+        return tuple(chunk_function(chunk) for chunk in chunks)
+
+    workers = min(effective_n_jobs(jobs), len(chunks))
+    if workers <= 1:
+        return tuple(chunk_function(chunk) for chunk in chunks)
+
+    ctx = mp.get_context("spawn")
+    with ctx.Pool(workers) as pool:
+        return tuple(pool.map(chunk_function, chunks))
+
+
+def parallel_map_processes[T, U](
+    function: Callable[[T], U],
+    items: Sequence[T],
+    *,
+    n_jobs: int | None = None,
+    chunk_size: int | None = None,
+    chunks_per_worker: int = 4,
+) -> tuple[U, ...]:
+    """Map picklable ``function`` over ``items`` across ``spawn`` worker processes."""
+    if not items:
+        return ()
+    jobs = resolve_n_jobs(n_jobs)
+    if jobs == 1:
+        return tuple(function(item) for item in items)
+    chunk_results = parallel_map_chunks(
+        partial(map_chunk, function),
+        items,
+        n_jobs=jobs,
+        chunk_size=chunk_size,
+        chunks_per_worker=chunks_per_worker,
+    )
+    return tuple(result for chunk in chunk_results for result in chunk)
 
 
 def parallel_map_fork[T, U](

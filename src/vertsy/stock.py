@@ -8,17 +8,38 @@ from pathlib import Path
 import pandas as pd
 
 from vesma.keyer import Keyer
-from vesma.loading import cache_dir, cached_function, parallel_map, resolve_cache
+from vesma.loading import cache_dir, cached_function, resolve_cache
+from vesma.parallel import parallel_map_processes, resolve_n_jobs
 
 from .core import K, M
+from .stock_prepare import (
+    PreparedStock,
+    StockEncoder,
+    default_vesma_stock_encoder,
+    encode_vesma_stock_cpu,
+    encode_vesma_stock_metal,
+    intersect_prepared_stocks,
+    merge_prepared_stocks,
+    prepare_rdkit_stock,
+    prepare_vesma_stock,
+)
 
 __all__ = [
-    "get_cache_dir",
+    "PreparedStock",
+    "StockEncoder",
+    "default_vesma_stock_encoder",
+    "encode_vesma_stock_cpu",
+    "encode_vesma_stock_metal",
     "from_smiles",
+    "get_cache_dir",
+    "intersect_prepared_stocks",
     "keys_from_smiles",
     "load_stock",
     "load_stock_parallel",
+    "merge_prepared_stocks",
     "parse_stock_smiles",
+    "prepare_rdkit_stock",
+    "prepare_vesma_stock",
     "read_smiles_column",
 ]
 
@@ -69,6 +90,9 @@ def cached_keys_from_smiles(
     return keys_from_smiles(smiles, keyer, n_jobs=n_jobs)
 
 
+PARALLEL_STOCK_MIN_ITEMS = 512
+
+
 def keys_from_smiles(
     smiles: Sequence[str],
     keyer: Keyer[M, K],
@@ -76,11 +100,15 @@ def keys_from_smiles(
     n_jobs: int | None = None,
 ) -> set[K]:
     """Encode an iterable of SMILES strings to a set of keys using keyer.from_smiles."""
-    results = parallel_map(
-        partial(parse_stock_smiles, keyer=keyer),
-        smiles,
-        n_jobs=n_jobs,
-    )
+    jobs = resolve_n_jobs(n_jobs)
+    if jobs == 1 or len(smiles) < PARALLEL_STOCK_MIN_ITEMS:
+        results = tuple(parse_stock_smiles(item, keyer=keyer) for item in smiles)
+    else:
+        results = parallel_map_processes(
+            partial(parse_stock_smiles, keyer=keyer),
+            smiles,
+            n_jobs=jobs,
+        )
     return {token for token in results if token is not None}
 
 

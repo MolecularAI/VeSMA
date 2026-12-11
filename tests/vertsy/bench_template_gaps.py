@@ -64,7 +64,7 @@ from tests.vertsy.bench_host_aostar import (
     merge_stocks,
     parse_efforts,
     parse_inputs,
-    prepare_labelled_slices,
+    prepare_labelled_slices_for_backends,
     read_targets,
     skip_unless_metal,
     stock_slices,
@@ -291,7 +291,14 @@ def gather_inputs(targets_default: str) -> Inputs:
 
     library = load_merged_library(rule_sets, ())
     slices = stock_slices([path for _, path in stocks], None)
-    stock = merge_stocks([part for _, part in prepare_labelled_slices(slices, 1)])
+    stock = merge_stocks(
+        [
+            part
+            for _, part in prepare_labelled_slices_for_backends(
+                slices, (backend,), n_jobs=None
+            )
+        ]
+    )
     arm = ARMS[backend](
         library,
         stock,

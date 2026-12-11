@@ -86,6 +86,16 @@ def validate_smiles_atom(atom: SmartsAtom, index: int) -> None:
             "(',' or ';'), which no molecule has."
         )
 
+    # Fast path for the common unbracketed/bare-element atom (single positive symbol literal).
+    if len(literals) == 1:
+        only = literals[0]
+        if not only.negated and only.prop == "symbol":
+            if only.value in NON_ELEMENT_SYMBOLS:
+                raise NotMolecularSmilesError(
+                    f"Atom {index} is written '{only.value}', which names no element."
+                )
+            return
+
     negated = [literal.prop for literal in literals if literal.negated]
     if negated:
         raise NotMolecularSmilesError(

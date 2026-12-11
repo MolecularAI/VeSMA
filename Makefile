@@ -22,7 +22,7 @@
 	bench-fanout-depth-metal \
 	bench-aostar bench-aostar-cuda bench-aostar-host bench-template-gaps bench-frontier-selection bench-remaining-targets bench-metal-pipeline bench-metal-precursor-streaming \
 	bench-metal-assignment-capacity bench-metal-retro-phases bench-metal-match-grain \
-	bench-refinement-dfs-depth-scaling bench-forward-calibration bench-silent-pairings bench-ring-membership \
+	bench-refinement-dfs-depth-scaling bench-forward-calibration bench-silent-pairings bench-ring-membership bench-cold-start \
 	dataset-n1-d2 dataset-n1-d3 paroutes-raw-template-library \
 	dataset-syntheseus-targets syntheseus-emolecules-inventory \
 	uspto42k-compat-templates paroutes-n1-d2-match-uspto42k route-templates \
@@ -274,6 +274,10 @@ bench-cuda-wl-key:
 bench-ring-membership: BENCH_DIR = output/benchmarks
 bench-ring-membership:
 	stamp=$$(date -u +%Y%m%d-%H%M%S); mkdir -p $(BENCH_DIR)/ring-membership && $(BENCH_RUN_ENV) $(BENCH_PYTEST) tests/vesma/perf_ring_membership.py -v -s --benchmark-json=$(BENCH_DIR)/ring-membership/$(BENCH_HOST)__$$stamp.json $(EXTRA_ARGS)
+
+# Cold-start stock preparation (CPU spawn vs Metal GPU) and raw68k template parsing.
+bench-cold-start:
+	$(BENCH_RUN_ENV) $(BENCH_PYTEST) tests/vertsy/perf_stock_cold_start.py -v -s $(EXTRA_ARGS)
 
 bench-audit-rules-keys:
 	$(call run_audit_rules_keys)

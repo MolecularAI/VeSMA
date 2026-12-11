@@ -13,10 +13,9 @@ from .bonds import (
     QBOND_DEFAULT,
     BondKind,
     exact_bond_kind,
-    resolve_default_bond_flags,
 )
 from .cmol import CMol
-from .gmol_atoms import AtomVector, Charge
+from .gmol_atoms import MASS_UNLABELED, AtomVector, Charge
 from .hydrogens import total_hydrogens
 from .invariants import (
     aromatic_bond_classes,
@@ -24,6 +23,7 @@ from .invariants import (
     short_ring_bond_classes,
 )
 from .parsing import parse_ir
+from .parsing.errors import SmartsError, UnsupportedSmartsFeatureError
 from .parsing.ir import PropVal, SmartsAtom
 from .parsing.reading import smiles_reading
 from .symbols import ELEMENT_TO_Z
@@ -33,6 +33,8 @@ from .wl import (
     WlToken,
     wl_molecule_id,
 )
+
+AtomMapVector = np.ndarray[tuple[int], np.dtype[np.int32]]
 
 # Aromatic B and C derive their hydrogen from the ring; every other aromatic element
 # carries it explicitly, so an unwritten count on them means none.
@@ -45,6 +47,7 @@ AROMATIC_WL_SCHEMA = 5
 __all__ = [
     "AROMATIC_WL_SCHEMA",
     "IdentitySeed",
+    "MolSeed",
     "SHORT_RING_WL_SCHEMA",
     "WlToken",
     "aromatic_bond_classes",
@@ -57,6 +60,7 @@ __all__ = [
     "identity_bond_classes",
     "identity_seed_from_cmol",
     "identity_seed_from_smiles",
+    "mol_seed_from_smiles",
     "short_ring_bond_classes",
     "short_ring_wl_mol",
     "short_ring_wl_mol_from_seed",
@@ -75,6 +79,114 @@ class IdentitySeed:
     explicit_h: AtomVector
     implicit_h: AtomVector
     bonds: BondMatrix
+
+
+@dataclass(frozen=True)
+class MolSeed:
+    """Unperceived concrete molecule graph read directly from SMILES.
+
+    Carries everything written in the SMILES text (``Z``, isotope ``M``, charge ``C``,
+    explicit/implicit hydrogen hints, concrete ``bonds``, and ``atom_map``) without
+    running SMARTS CNF normalization, GMol mask encoding, aromaticity perception, or
+    ring perception. Downstream CPU or GPU perception functions consume this directly.
+    """
+
+    Z: AtomVector
+    M: AtomVector
+    C: Charge
+    explicit_h: AtomVector
+    implicit_h: AtomVector
+    bonds: BondMatrix
+    atom_map: AtomMapVector
+
+    @property
+    def atom_count(self) -> int:
+        return int(self.Z.shape[0])
+
+
+def mol_seed_from_smiles(smiles: str) -> MolSeed:
+    """Parse SMILES directly into an unperceived :class:`MolSeed`.
+
+    Preserves the exact SMILES reading and validation of ``cmol_from_smiles`` while
+    skipping SMARTS CNF normalization and GMol query-mask encoding/decoding.
+    """
+    molecule = smiles_reading(parse_ir(smiles.strip(), language="SMILES"))
+    atom_count = molecule.atom_count
+    Z = np.zeros(atom_count, dtype=np.int16)
+    M = np.full(atom_count, MASS_UNLABELED, dtype=np.int16)
+    C = np.zeros(atom_count, dtype=np.int8)
+    explicit_h = np.zeros(atom_count, dtype=np.int16)
+    implicit_h = np.full(atom_count, -1, dtype=np.int16)
+    atom_map = np.zeros(atom_count, dtype=np.int32)
+    atom_aromatic = np.zeros(atom_count, dtype=bool)
+
+    for atom_index, atom in enumerate(molecule.atoms):
+        atomic_number, mass, charge, hydrogen = exact_mol_atom(atom)
+        Z[atom_index] = np.int16(atomic_number)
+        M[atom_index] = np.int16(mass)
+        C[atom_index] = np.int8(charge)
+        if hydrogen is not None:
+            explicit_h[atom_index] = np.int16(hydrogen)
+            implicit_h[atom_index] = 0
+        if atom.atom_map is not None:
+            atom_map[atom_index] = np.int32(atom.atom_map)
+        if atom.is_aromatic:
+            atom_aromatic[atom_index] = True
+
+    try:
+        bonds = concrete_bonds_from_smarts_bonds(molecule.bonds, atom_aromatic)
+    except ValueError as exc:
+        raise SmartsError(str(exc)) from exc
+    return MolSeed(
+        Z=Z,
+        M=M,
+        C=C,
+        explicit_h=explicit_h,
+        implicit_h=implicit_h,
+        bonds=bonds,
+        atom_map=atom_map,
+    )
+
+
+def exact_mol_atom(atom: SmartsAtom) -> tuple[int, int, int, int | None]:
+    """Decode validated SMILES atom IR into ``(Z, M, C, explicit_h_or_None)``."""
+    literals = atom.formula[0][0]
+    if len(literals) == 1:
+        symbol = literals[0].value
+        assert isinstance(symbol, str)
+        element = symbol.capitalize()
+        z = ELEMENT_TO_Z.get(element)
+        if z is None:
+            raise UnsupportedSmartsFeatureError(
+                f"Unsupported SMARTS primitive: {symbol}"
+            )
+        return z, MASS_UNLABELED, 0, None
+
+    z = -1
+    mass = MASS_UNLABELED
+    charge = 0
+    hydrogen: int | None = None
+    for literal in literals:
+        prop = literal.prop
+        if prop == "symbol":
+            symbol = literal.value
+            assert isinstance(symbol, str)
+            element = symbol.capitalize()
+            resolved = ELEMENT_TO_Z.get(element)
+            if resolved is None:
+                raise UnsupportedSmartsFeatureError(
+                    f"Unsupported SMARTS primitive: {symbol}"
+                )
+            z = resolved
+        elif prop == "C":
+            assert isinstance(literal.value, int)
+            charge = literal.value
+        elif prop == "H":
+            hydrogen = 1 if literal.value is None else int(literal.value)
+        elif prop == "M":
+            assert isinstance(literal.value, int)
+            mass = literal.value
+    return z, mass, charge, hydrogen
 
 
 def identity_seed_from_smiles(smiles: str) -> IdentitySeed:
@@ -207,26 +319,26 @@ def concrete_bonds_from_smarts_bonds(
     bonds: BondMatrix, atom_aromatic: np.ndarray
 ) -> BondMatrix:
     result = np.zeros_like(bonds)
-    for flags in np.unique(bonds):
-        value = int(flags)
-        if value == 0:
+    rows, cols = np.nonzero(bonds)
+    if not rows.size:
+        return result
+    arom_list = atom_aromatic.tolist()
+    for r, c in zip(rows.tolist(), cols.tolist()):
+        if r >= c:
             continue
+        value = int(bonds[r, c])
         if value == QBOND_DEFAULT:
-            # Omitted/default bond ("single or aromatic"): resolve per edge using the
-            # endpoints' aromatic intent, matching cmol_from_gmol concretization.
-            rows, cols = np.nonzero(bonds == flags)
-            for r, c in zip(rows.tolist(), cols.tolist()):
-                concrete = resolve_default_bond_flags(
-                    value,
-                    left_aromatic=bool(atom_aromatic[r]),
-                    right_aromatic=bool(atom_aromatic[c]),
-                )
-                result[r, c] = np.uint8(concrete)
+            concrete_val = (
+                BondKind.DELOCALIZED
+                if (arom_list[r] and arom_list[c])
+                else BondKind.SINGLE
+            )
+            result[r, c] = result[c, r] = np.uint8(concrete_val)
             continue
         concrete = exact_bond_kind(value)
         if concrete is None:
-            raise ValueError("WL stock identity requires exact bond types.")
-        result[bonds == flags] = np.uint8(concrete)
+            raise ValueError("Concrete molecule conversion requires exact bond types.")
+        result[r, c] = result[c, r] = np.uint8(concrete)
     return result
 
 

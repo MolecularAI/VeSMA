@@ -2728,6 +2728,255 @@ kernel void wl_hash_molecules(
     }
 }
 
+// Bit values matching vesma.processing.MoleculeProcessing.
+constant uint PROC_AROMATICITY       = 1u;
+constant uint PROC_RING_CONNECTIVITY = 2u;
+constant uint PROC_RING_MEMBERSHIP   = 4u;
+constant uint PROC_HYDROGENS         = 8u;
+constant uint PROC_VALENCE           = 16u;
+
+// Perceive a batch of unperceived molecule seeds (Z, M, C, explicit_h, implicit_h, bonds)
+// into packed MetalMoleculeBatch arrays under `processing_flags`. Reuses the exact same
+// delocalized-pi aromaticity, hydrogen, valence, and ring-membership device routines as
+// `retro_construct`, gated by `processing_flags` so stock prep (`AROMATICITY | VALENCE`)
+// skips ring perception completely.
+kernel void perceive_molecules(
+    device const short* in_z [[buffer(0)]],
+    device const short* in_m [[buffer(1)]],
+    device const char* in_c [[buffer(2)]],
+    device const short* in_explicit_h [[buffer(3)]],
+    device const short* in_implicit_h [[buffer(4)]],
+    device const uchar* in_bonds [[buffer(5)]],
+    device const uint* in_atom_counts [[buffer(6)]],
+    device uint* out_atoms [[buffer(7)]],
+    device uchar* out_bonds [[buffer(8)]],
+    device uint* out_rejections [[buffer(9)]],
+    device Scratch* scratch_pool [[buffer(10)]],
+    device const uint* config_index [[buffer(11)]],
+    device const uint* config_rows [[buffer(12)]],
+    constant uint& molecule_count [[buffer(13)]],
+    constant uint& processing_flags [[buffer(14)]],
+    uint mol_idx [[thread_position_in_grid]])
+{
+    if (mol_idx >= molecule_count) return;
+    out_rejections[mol_idx] = REJECT_NONE;
+
+    const int n = (int)in_atom_counts[mol_idx];
+    const ulong atom_base = (ulong)mol_idx * BUCKET * ATOM_WORD_COUNT;
+    const ulong bond_base = (ulong)mol_idx * BUCKET * BUCKET;
+    if (n <= 0 || n > BUCKET) {
+        if (n > BUCKET) out_rejections[mol_idx] = REJECT_PRECURSOR_CAPACITY;
+        return;
+    }
+
+    device Scratch& s = scratch_pool[mol_idx];
+    const ulong seed_base = (ulong)mol_idx * BUCKET;
+    for (int atom = 0; atom < n; ++atom) {
+        const int z_val = (int)in_z[seed_base + atom];
+        const int m_val = (int)in_m[seed_base + atom];
+        const int c_val = (int)in_c[seed_base + atom];
+        s.z[atom] = z_val;
+        s.charge[atom] = c_val;
+        s.comp_eh[atom] = (int)in_explicit_h[seed_base + atom];
+        s.comp_ih[atom] = (int)in_implicit_h[seed_base + atom];
+
+        s.comp_words[atom][0] = 0u;
+        s.comp_words[atom][1] = 0u;
+        s.comp_words[atom][2] = 0u;
+        s.comp_words[atom][3] = 0u;
+        if (z_val >= 0 && z_val < 128) {
+            s.comp_words[atom][z_val >> 5] = 1u << (uint)(z_val & 31);
+        }
+        s.comp_words[atom][4] = ALIPHATIC;
+        s.comp_words[atom][5] = charge_mask_exact(c_val);
+        for (int word = 6; word <= 12; ++word) {
+            s.comp_words[atom][word] = 0xFFu;
+        }
+        s.comp_words[atom][ISOTOPE_WORD] =
+            (((uint)(m_val & 0xFFFF)) << ISOTOPE_SHIFT) | 0xFFu;
+
+        for (int other = 0; other < n; ++other) {
+            s.comp_bonds[atom][other] = in_bonds[bond_base + atom * BUCKET + other];
+        }
+    }
+
+    // Apply dependency closure matching vesma.processing.processing_closure.
+    uint flags = processing_flags;
+    if ((flags & PROC_RING_MEMBERSHIP) != 0u) flags |= PROC_RING_CONNECTIVITY;
+    if ((flags & (PROC_AROMATICITY | PROC_VALENCE)) != 0u) flags |= PROC_HYDROGENS;
+
+    const bool compute_h = (flags & PROC_HYDROGENS) != 0u;
+    const bool compute_arom = (flags & PROC_AROMATICITY) != 0u;
+    const bool compute_valence = (flags & PROC_VALENCE) != 0u;
+    const bool compute_ring_conn = (flags & PROC_RING_CONNECTIVITY) != 0u;
+    const bool compute_ring_mem = (flags & PROC_RING_MEMBERSHIP) != 0u;
+
+    if (compute_h) {
+        for (int atom = 0; atom < n; ++atom) {
+            int degree = 0;
+            int order_sum = 0;
+            bool source_aromatic = false;
+            for (int other = 0; other < n; ++other) {
+                const uchar bond = s.comp_bonds[atom][other];
+                if (bond == BOND_NONE) continue;
+                degree += 1;
+                order_sum += arom_bond_order(bond);
+                if ((bond & BOND_AROMATIC) != 0) source_aromatic = true;
+            }
+            const int eh = s.comp_eh[atom] < 0 ? 0 : s.comp_eh[atom];
+            int ih = s.comp_ih[atom];
+            if (ih < 0 && s.charge[atom] != 0) ih = 0;
+            if (ih >= 0) {
+                s.comp_ph[atom] = eh + ih;
+            } else {
+                ConfigRow cfg;
+                int resolved_h = 0;
+                const uint status = config_unwritten(
+                    config_index, config_rows, s.z[atom], s.charge[atom],
+                    degree, order_sum, source_aromatic, cfg, resolved_h);
+                if (status != CONFIG_OK) {
+                    out_rejections[mol_idx] = reject_for_config_failure(status);
+                    return;
+                }
+                s.comp_ph[atom] = resolved_h;
+            }
+            if (s.comp_ph[atom] > 7) {
+                out_rejections[mol_idx] = REJECT_CONFIGURATION_INCOMPATIBLE;
+                return;
+            }
+        }
+    }
+
+    if (compute_arom) {
+        uint dummy_cycles = 0u;
+        const uint refusal = perceive_aromaticity_device(
+            s, n, config_index, config_rows, dummy_cycles, 0u);
+        if (refusal != REJECT_NONE) {
+            out_rejections[mol_idx] = refusal;
+            return;
+        }
+        for (int atom = 0; atom < n; ++atom) {
+            s.comp_words[atom][4] =
+                (((s.atom_mask >> atom) & 1ul) != 0ul) ? AROMATIC : ALIPHATIC;
+        }
+        for (int i = 0; i < n; ++i) {
+            for (int j = 0; j < n; ++j) {
+                const bool aromatic_edge = ((s.edge_rows[i] >> j) & 1ul) != 0ul;
+                s.comp_bonds[i][j] = arom_canonical_bond(s.comp_bonds[i][j], aromatic_edge);
+            }
+        }
+    } else {
+        for (int atom = 0; atom < n; ++atom) {
+            bool source_aromatic = false;
+            for (int other = 0; other < n; ++other) {
+                if ((s.comp_bonds[atom][other] & BOND_AROMATIC) != 0) {
+                    source_aromatic = true;
+                    break;
+                }
+            }
+            s.comp_words[atom][4] = source_aromatic ? AROMATIC : ALIPHATIC;
+        }
+    }
+
+    bool rings_known = false;
+    if (compute_ring_conn) {
+        for (int atom = 0; atom < n; ++atom) {
+            ulong row = 0ul;
+            for (int other = 0; other < n; ++other) {
+                if (s.comp_bonds[atom][other] != BOND_NONE) row |= 1ul << other;
+            }
+            s.adjacency[atom] = row;
+        }
+        ring_bond_rows(s, n);
+        if (compute_ring_mem) {
+            rings_known = ring_membership(s, n);
+        }
+    }
+
+    if (compute_h) {
+        for (int atom = 0; atom < n; ++atom) {
+            int degree = 0;
+            int order_sum = 0;
+            bool delocalized = false;
+            for (int other = 0; other < n; ++other) {
+                const uchar bond = s.comp_bonds[atom][other];
+                if (bond == BOND_NONE) continue;
+                degree += 1;
+                order_sum += arom_bond_order(bond);
+                if ((bond & BOND_AROMATIC) != 0) delocalized = true;
+            }
+            const int h_count = s.comp_ph[atom];
+            const int explicit_count = s.comp_eh[atom] < 0 ? 0 : s.comp_eh[atom];
+            if (compute_valence) {
+                ConfigRow state;
+                const uint state_status = config_select(
+                    config_index, config_rows, s.z[atom], s.charge[atom], degree,
+                    order_sum, h_count, delocalized, state);
+                if (state_status != CONFIG_OK) {
+                    out_rejections[mol_idx] = reject_for_state_failure(state_status);
+                    return;
+                }
+                s.comp_words[atom][9] = bucket_mask_exact(state.graph_valence);
+            } else {
+                s.comp_words[atom][9] = 0xFFu;
+            }
+            int inferred_h;
+            if (s.comp_words[atom][4] == AROMATIC && s.z[atom] != 5 && s.z[atom] != 6) {
+                inferred_h = 0;
+            } else if (s.comp_words[atom][4] == AROMATIC) {
+                inferred_h = h_count;
+            } else {
+                inferred_h = h_count - explicit_count;
+                if (inferred_h < 0) inferred_h = 0;
+            }
+            s.comp_words[atom][6] = bucket_mask_exact(degree);
+            s.comp_words[atom][7] = bucket_mask_exact(h_count);
+            s.comp_words[atom][8] = bucket_mask_exact(inferred_h);
+            s.comp_words[atom][10] = bucket_mask_exact(degree + h_count);
+        }
+    } else {
+        for (int atom = 0; atom < n; ++atom) {
+            const int ih = s.comp_ih[atom];
+            if (ih >= 0) {
+                const int eh = s.comp_eh[atom] < 0 ? 0 : s.comp_eh[atom];
+                s.comp_words[atom][7] = bucket_mask_exact(eh + ih);
+                s.comp_words[atom][8] = bucket_mask_exact(ih);
+            }
+        }
+    }
+
+    for (int atom = 0; atom < n; ++atom) {
+        if (compute_ring_mem) {
+            s.comp_words[atom][11] = rings_known
+                ? bucket_mask_exact(min((int)s.ring_count[atom], 7)) : 0xFFu;
+            s.comp_words[atom][12] = rings_known
+                ? bucket_mask_exact(min((int)s.ring_smallest[atom], 7)) : 0xFFu;
+        }
+        if (compute_ring_conn) {
+            const int ring_degree = (int)popcount(s.ring_rows[atom]);
+            s.comp_words[atom][ISOTOPE_WORD] =
+                (s.comp_words[atom][ISOTOPE_WORD] & ISOTOPE_FIELD)
+                | bucket_mask_exact(ring_degree);
+        }
+    }
+
+    // Emit perceived atoms & bonds (out_atoms/out_bonds are pre-zeroed by host dispatch).
+    for (int i = 0; i < n; ++i) {
+        for (int word = 0; word < ATOM_WORD_COUNT; ++word) {
+            out_atoms[atom_base + i * ATOM_WORD_COUNT + word] = s.comp_words[i][word];
+        }
+        for (int j = 0; j < n; ++j) {
+            const uchar bond = s.comp_bonds[i][j];
+            if (bond == BOND_NONE) continue;
+            const uchar topology = compute_ring_conn
+                ? ((((s.ring_rows[i] >> j) & 1ul) != 0ul)
+                    ? (uchar)BOND_TOPOLOGY_RING : (uchar)BOND_TOPOLOGY_CHAIN)
+                : (uchar)(BOND_TOPOLOGY_RING | BOND_TOPOLOGY_CHAIN);
+            out_bonds[bond_base + i * BUCKET + j] = (uchar)(bond | topology);
+        }
+    }
+}
+
 )";
 
 // One device, one queue, one shader library and every pipeline built from it, shared by every
@@ -2741,6 +2990,7 @@ kernel void wl_hash_molecules(
 static id<MTLDevice> s_device = nil;
 static id<MTLComputePipelineState> s_pipeline = nil;
 static id<MTLComputePipelineState> s_wl_molecules_pipeline = nil;
+static id<MTLComputePipelineState> s_perceive_pipeline = nil;
 static id<MTLCommandQueue> s_queue = nil;
 static size_t s_scratch_bytes = 0;
 static dispatch_once_t s_once;
@@ -2787,6 +3037,19 @@ static bool metal_retro_context(void) {
             s_wl_molecules_pipeline = [s_device newComputePipelineStateWithFunction:wl_mol_fn error:&error];
             if (!s_wl_molecules_pipeline) {
                 snprintf(g_last_error, sizeof(g_last_error), "wl_hash_molecules pipeline failed: %s", [[error localizedDescription] UTF8String]);
+                s_init_failed = true;
+                return;
+            }
+
+            id<MTLFunction> perceive_fn = [library newFunctionWithName:@"perceive_molecules"];
+            if (!perceive_fn) {
+                snprintf(g_last_error, sizeof(g_last_error), "Function perceive_molecules not found");
+                s_init_failed = true;
+                return;
+            }
+            s_perceive_pipeline = [s_device newComputePipelineStateWithFunction:perceive_fn error:&error];
+            if (!s_perceive_pipeline) {
+                snprintf(g_last_error, sizeof(g_last_error), "perceive_molecules pipeline failed: %s", [[error localizedDescription] UTF8String]);
                 s_init_failed = true;
                 return;
             }
@@ -3174,6 +3437,130 @@ int vesma_metal_wl_hash(
         if (out_seconds) *out_seconds = cb.GPUEndTime - cb.GPUStartTime;
         memcpy(out_hash_lo, [buf_lo contents], hash_size);
         memcpy(out_hash_hi, [buf_hi contents], hash_size);
+    }
+    return 1;
+}
+
+int vesma_metal_perceive_molecules(
+    const int16_t* in_z,
+    const int16_t* in_m,
+    const int8_t* in_c,
+    const int16_t* in_explicit_h,
+    const int16_t* in_implicit_h,
+    const uint8_t* in_bonds,
+    const uint32_t* in_atom_counts,
+    uint32_t molecule_count,
+    uint32_t processing_flags,
+    const uint32_t* config_index,
+    uint32_t config_index_count,
+    const uint32_t* config_rows,
+    uint32_t config_row_count,
+    uint32_t* out_atoms,
+    uint8_t* out_bonds,
+    uint32_t* out_rejections,
+    double* out_seconds
+) {
+    if (out_seconds) *out_seconds = 0.0;
+    if (!metal_retro_context()) return 0;
+    if (molecule_count == 0u) return 1;
+
+    @synchronized (s_device) {
+    @autoreleasepool {
+        id<MTLDevice> device = s_device;
+        id<MTLCommandQueue> queue = s_queue;
+
+        const size_t seed_i16_bytes = (size_t)molecule_count * 64u * sizeof(int16_t);
+        const size_t seed_i8_bytes = (size_t)molecule_count * 64u * sizeof(int8_t);
+        const size_t bonds_bytes = (size_t)molecule_count * 64u * 64u * sizeof(uint8_t);
+        const size_t counts_bytes = (size_t)molecule_count * sizeof(uint32_t);
+        const size_t out_atoms_bytes = (size_t)molecule_count * 14u * 64u * sizeof(uint32_t);
+        const size_t out_rej_bytes = (size_t)molecule_count * sizeof(uint32_t);
+
+        id<MTLBuffer> buf_z = [device newBufferWithBytes:in_z length:seed_i16_bytes options:MTLResourceStorageModeShared];
+        id<MTLBuffer> buf_m = [device newBufferWithBytes:in_m length:seed_i16_bytes options:MTLResourceStorageModeShared];
+        id<MTLBuffer> buf_c = [device newBufferWithBytes:in_c length:seed_i8_bytes options:MTLResourceStorageModeShared];
+        id<MTLBuffer> buf_eh = [device newBufferWithBytes:in_explicit_h length:seed_i16_bytes options:MTLResourceStorageModeShared];
+        id<MTLBuffer> buf_ih = [device newBufferWithBytes:in_implicit_h length:seed_i16_bytes options:MTLResourceStorageModeShared];
+        id<MTLBuffer> buf_bonds = [device newBufferWithBytes:in_bonds length:bonds_bytes options:MTLResourceStorageModeShared];
+        id<MTLBuffer> buf_counts = [device newBufferWithBytes:in_atom_counts length:counts_bytes options:MTLResourceStorageModeShared];
+
+        if (s_out_atoms_buffer == nil || s_out_atoms_capacity < out_atoms_bytes) {
+            s_out_atoms_buffer = [device newBufferWithLength:out_atoms_bytes options:MTLResourceStorageModeShared];
+            s_out_atoms_capacity = out_atoms_bytes;
+        }
+        if (s_out_bonds_buffer == nil || s_out_bonds_capacity < bonds_bytes) {
+            s_out_bonds_buffer = [device newBufferWithLength:bonds_bytes options:MTLResourceStorageModeShared];
+            s_out_bonds_capacity = bonds_bytes;
+        }
+        id<MTLBuffer> buf_out_atoms = s_out_atoms_buffer;
+        id<MTLBuffer> buf_out_bonds = s_out_bonds_buffer;
+        id<MTLBuffer> buf_out_rej = [device newBufferWithLength:out_rej_bytes options:MTLResourceStorageModeShared];
+
+        const size_t scratch_bytes = (size_t)molecule_count * s_scratch_bytes;
+        if (s_scratch_buffer == nil || s_scratch_capacity < scratch_bytes) {
+            s_scratch_buffer = [device newBufferWithLength:scratch_bytes options:MTLResourceStorageModePrivate];
+            s_scratch_capacity = scratch_bytes;
+        }
+        id<MTLBuffer> buf_scratch = s_scratch_buffer;
+
+        if (s_config_index_buffer == nil) {
+            s_config_index_buffer = [device newBufferWithBytes:config_index length:config_index_count * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+            s_config_rows_buffer = [device newBufferWithBytes:config_rows length:config_row_count * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+            s_config_index_count = config_index_count;
+            s_config_row_count = config_row_count;
+        } else if (config_index_count != s_config_index_count || config_row_count != s_config_row_count) {
+            snprintf(g_last_error, sizeof(g_last_error),
+                     "configuration table changed shape within one process: had %u/%u, got %u/%u",
+                     s_config_index_count, s_config_row_count, config_index_count, config_row_count);
+            return 0;
+        }
+
+        if (!buf_z || !buf_m || !buf_c || !buf_eh || !buf_ih || !buf_bonds || !buf_counts
+            || !buf_out_atoms || !buf_out_bonds || !buf_out_rej || !buf_scratch) {
+            snprintf(g_last_error, sizeof(g_last_error),
+                     "Could not allocate perception buffers for %u molecules", molecule_count);
+            return 0;
+        }
+        memset([buf_out_atoms contents], 0, out_atoms_bytes);
+        memset([buf_out_bonds contents], 0, bonds_bytes);
+
+        id<MTLCommandBuffer> cb = [queue commandBuffer];
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        cb.label = @"vesma.perceive_molecules";
+        enc.label = @"perceive_molecules";
+        [enc setComputePipelineState:s_perceive_pipeline];
+        [enc setBuffer:buf_z offset:0 atIndex:0];
+        [enc setBuffer:buf_m offset:0 atIndex:1];
+        [enc setBuffer:buf_c offset:0 atIndex:2];
+        [enc setBuffer:buf_eh offset:0 atIndex:3];
+        [enc setBuffer:buf_ih offset:0 atIndex:4];
+        [enc setBuffer:buf_bonds offset:0 atIndex:5];
+        [enc setBuffer:buf_counts offset:0 atIndex:6];
+        [enc setBuffer:buf_out_atoms offset:0 atIndex:7];
+        [enc setBuffer:buf_out_bonds offset:0 atIndex:8];
+        [enc setBuffer:buf_out_rej offset:0 atIndex:9];
+        [enc setBuffer:buf_scratch offset:0 atIndex:10];
+        [enc setBuffer:s_config_index_buffer offset:0 atIndex:11];
+        [enc setBuffer:s_config_rows_buffer offset:0 atIndex:12];
+        [enc setBytes:&molecule_count length:sizeof(molecule_count) atIndex:13];
+        [enc setBytes:&processing_flags length:sizeof(processing_flags) atIndex:14];
+
+        const NSUInteger max_tg = [s_perceive_pipeline maxTotalThreadsPerThreadgroup];
+        const NSUInteger tg = max_tg >= 64 ? 64 : (max_tg > 0 ? max_tg : 1);
+        [enc dispatchThreads:MTLSizeMake(molecule_count, 1, 1)
+            threadsPerThreadgroup:MTLSizeMake(tg, 1, 1)];
+        [enc endEncoding];
+        [cb commit];
+        [cb waitUntilCompleted];
+        if (cb.status != MTLCommandBufferStatusCompleted) {
+            snprintf(g_last_error, sizeof(g_last_error), "perceive_molecules command buffer failed");
+            return 0;
+        }
+        if (out_seconds) *out_seconds = cb.GPUEndTime - cb.GPUStartTime;
+        memcpy(out_atoms, [buf_out_atoms contents], out_atoms_bytes);
+        memcpy(out_bonds, [buf_out_bonds contents], bonds_bytes);
+        memcpy(out_rejections, [buf_out_rej contents], out_rej_bytes);
+    }
     }
     return 1;
 }

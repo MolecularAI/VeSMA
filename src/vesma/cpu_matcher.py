@@ -8,7 +8,7 @@ import numpy as np
 
 from .adjacency import BondMatrix, bond_presence, bond_type_compatibility_matrix
 from .cmol import CMol
-from .cmol_builder import gmol_from_cmol
+from .cmol_builder import gmol_from_cmol, perceive_cmol
 from .connected_components import (
     component_labels_from_bonds,
     grouping_agrees_with_components,
@@ -778,10 +778,17 @@ class CpuReactionMatcher:
                 for mol_idx in range(len(mols))
                 for rule_id in range(len(self._patterns))
             ]
-        gmols = {
-            index: gmol_from_cmol(mols[index])
-            for index in {index for index, _ in pairs}
-        }
+        active = {index for index, _ in pairs}
+        if self.processing.before_match != MoleculeProcessing.NONE:
+            mols = tuple(
+                (
+                    perceive_cmol(mol, self.processing.before_match)
+                    if index in active
+                    else mol
+                )
+                for index, mol in enumerate(mols)
+            )
+        gmols = {index: gmol_from_cmol(mols[index]) for index in active}
         diagnostics = PrecursorOverflowDiagnostics(
             precursor_atom_cap=self._max_precursor_atoms
         )
@@ -833,6 +840,16 @@ class CpuReactionMatcher:
                 for mol_idx in range(len(mols))
                 for rule_id in range(len(self._patterns))
             ]
+        if self.processing.before_match != MoleculeProcessing.NONE:
+            active = {index for index, _ in pairs}
+            mols = tuple(
+                (
+                    perceive_cmol(mol, self.processing.before_match)
+                    if index in active
+                    else mol
+                )
+                for index, mol in enumerate(mols)
+            )
 
         jobs = resolve_n_jobs(n_jobs)
         if jobs != 1:
@@ -1116,15 +1133,28 @@ def match_cpu_reactions_parallel(
 
 
 def validate_cpu_reaction_processing(processing: ReactionProcessing) -> None:
-    if processing.before_match != MoleculeProcessing.NONE:
-        raise ValueError("CPU reaction processing before_match is not implemented yet.")
+    supported_before = (
+        MoleculeProcessing.HYDROGENS
+        | MoleculeProcessing.AROMATICITY
+        | MoleculeProcessing.VALENCE
+        | MoleculeProcessing.RING_DESCRIPTORS
+    )
+    if int(processing.before_match) & ~int(supported_before):
+        raise ValueError(
+            "CPU reaction processing before_match contains unsupported steps."
+        )
     required = MoleculeProcessing.AROMATICITY
     if processing.after_split & required != required:
         raise ValueError(
             "CPU reaction processing after_split must include AROMATICITY."
         )
-    supported = MoleculeProcessing.AROMATICITY | MoleculeProcessing.RING_DESCRIPTORS
-    if int(processing.after_split) & ~int(supported):
+    supported_after = (
+        MoleculeProcessing.HYDROGENS
+        | MoleculeProcessing.AROMATICITY
+        | MoleculeProcessing.VALENCE
+        | MoleculeProcessing.RING_DESCRIPTORS
+    )
+    if int(processing.after_split) & ~int(supported_after):
         raise ValueError(
             "CPU reaction processing after_split contains unsupported steps."
         )
