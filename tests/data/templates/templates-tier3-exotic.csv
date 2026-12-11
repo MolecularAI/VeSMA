@@ -1,0 +1,59 @@
+template_code,retro_template,classification
+Hartenfeller 53a,[c:2]-!@[c:1]1:[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>([c:2]-[Cl]).([c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1),"Decarboxylative coupling (ortho-ketone, Cl)"
+Hartenfeller 53b,[c:2]-!@[c:1]1:[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>([c:2]-[Br]).([c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1),"Decarboxylative coupling (ortho-ketone, Br)"
+Hartenfeller 53c,[c:2]-!@[c:1]1:[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>([c:2]-[I]).([c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[C:6]):[c:7]:[c:8]:[c:9]:[c:10]:1),"Decarboxylative coupling (ortho-ketone, I)"
+Hartenfeller 53d,[c:2]-[c:1]1:[c:3](-[C:4](=[O:5])-[N:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>([c:2]-[Cl]).([c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[N:6]):[c:7]:[c:8]:[c:9]:[c:10]:1),"Decarboxylative coupling (ortho-amide, Cl)"
+Hartenfeller 53e,[c:2]-[c:1]1:[c:3](-[C:4](=[O:5])-[N:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>([c:2]-[Br]).([c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[N:6]):[c:7]:[c:8]:[c:9]:[c:10]:1),"Decarboxylative coupling (ortho-amide, Br)"
+Hartenfeller 53f,[c:2]-[c:1]1:[c:3](-[C:4](=[O:5])-[N:6]):[c:7]:[c:8]:[c:9]:[c:10]:1>>([c:2]-[I]).([c:1]1(-[C](=O)[OH]):[c:3](-[C:4](=[O:5])-[N:6]):[c:7]:[c:8]:[c:9]:[c:10]:1),"Decarboxylative coupling (ortho-amide, I)"
+MC 10,[c:1]-!@[F:2]>>([c:1]-[NH2]).(ON=O).([FH:2]),"Aryl fluoride from an aniline, Balz-Schiemann"
+MC 19a,[c:1]-[Sn:2](-[CH3:3])(-[CH3:4])-[CH3:5]>>([c:1]-[Cl]).([CH3:3]-[Sn:2](-[CH3:4])(-[CH3:5])-[Sn](C)(C)C),Aryl stannane from an aryl halide (Cl)
+MC 19b,[c:1]-[Sn:2](-[CH3:3])(-[CH3:4])-[CH3:5]>>([c:1]-[Br]).([CH3:3]-[Sn:2](-[CH3:4])(-[CH3:5])-[Sn](C)(C)C),Aryl stannane from an aryl halide (Br)
+MC 19c,[c:1]-[Sn:2](-[CH3:3])(-[CH3:4])-[CH3:5]>>([c:1]-[I]).([CH3:3]-[Sn:2](-[CH3:4])(-[CH3:5])-[Sn](C)(C)C),Aryl stannane from an aryl halide (I)
+MC 28,[n;a:3]:[c;H0:4](:[c:5])-[CH2;D2:1]-[#6:2]>>([n;a:3]:[cH;D2:4]:[c:5]).([OH]-[C](=[O])-[CH2:1]-[#6:2]).(O=O),Minisci alkylation of an azine with a carboxylic acid
+MC 59,[CH3:4]-[O:2]-[C:1]-[O:3]>>([OH:2]-[C:1]-[O:3]).([CH3:4]-O),Methyl glycoside by Fischer glycosidation of the free sugar
+MC 63,[#6:1]-[NH:2]-[S:3](=[O:4])-[C:5](-[CH3:6])(-[CH3:7])-[CH3:8]>>([#6:1]-[NH2;D1:2]).([Cl]-[S:3](=[O:4])-[C:5](-[CH3:6])(-[CH3:7])-[CH3:8]),Ellman tert-butanesulfinamide from a primary amine
+Cyc 1,[C:1]1-[N:2]-[C:5]-[C:4]2(-[C:3]1)-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2>>([C:1]=O).([N:2]-[C:5]).([C:3]=[C:4]2-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2),Azomethine ylide [3+2] onto an alkylideneoxindole (spiro-pyrrolidine oxindole)
+FGI 7a,[CH1:1](-[O:2])(-[C:3])-[Cl:4]>>([CH1:1](-[O:2])(-[C:3])-[OH]).(O=S([Cl:4])Cl),Glycosyl or alpha-alkoxy chloride from the free hemiacetal
+FGI 7b,[CH1:1](-[O:2])(-[C:3])-[Br:4]>>([CH1:1](-[O:2])(-[C:3])-[OH]).([Br:4]C(Br)(Br)Br).(c1ccc(P(c2ccccc2)c2ccccc2)cc1),Glycosyl or alpha-alkoxy bromide from the free hemiacetal
+FGI 7c,[CH1:1](-[O:2])(-[C:3])-[I:4]>>([CH1:1](-[O:2])(-[C:3])-[OH]).([I:4]I).(c1ccc(P(c2ccccc2)c2ccccc2)cc1),Glycosyl or alpha-alkoxy iodide from the free hemiacetal
+Mac 1,"[C:1]=@[C:2]-@[#6,#7,#8:3]-@[#6,#7,#8:4]-@[#6,#7,#8:5]>>([C:1]=[CH2].[C:2](=[CH2])-[*:3]-[*:4]-[*:5])",Ring-closing metathesis (five-membered ring and larger)
+Mac 2,"[C:1]#@[C:2]-@[#6,#7,#8:3]-@[#6,#7,#8:4]-@[#6,#7,#8:5]-@[#6,#7,#8:6]-@[#6,#7,#8:7]-@[#6,#7,#8:8]>>([C:1]#[C]-[CH3].[C:2](#[C]-[CH3])-[*:3]-[*:4]-[*:5]-[*:6]-[*:7]-[*:8])",Ring-closing alkyne metathesis (eight-membered ring and larger)
+Mac 3a,[c:1]-@[c:2]>>([c:1]-[B]([OH])[OH].[c:2]-[Cl]).(O),"Macrocyclic biaryl, intramolecular Suzuki (Cl)"
+Mac 3b,[c:1]-@[c:2]>>([c:1]-[B]([OH])[OH].[c:2]-[Br]).(O),"Macrocyclic biaryl, intramolecular Suzuki (Br)"
+Mac 3c,[c:1]-@[c:2]>>([c:1]-[B]([OH])[OH].[c:2]-[I]).(O),"Macrocyclic biaryl, intramolecular Suzuki (I)"
+Mac 4a,[c:1]-@[c:2]>>([c:1]-[Sn](C)(C)C.[c:2]-[Cl]),"Macrocyclic biaryl, intramolecular Stille (Cl)"
+Mac 4b,[c:1]-@[c:2]>>([c:1]-[Sn](C)(C)C.[c:2]-[Br]),"Macrocyclic biaryl, intramolecular Stille (Br)"
+Mac 4c,[c:1]-@[c:2]>>([c:1]-[Sn](C)(C)C.[c:2]-[I]),"Macrocyclic biaryl, intramolecular Stille (I)"
+Mac 5,"[C:1](=[O:6])-@[N:2]-@[#6,#7,#8:3]-@[#6,#7,#8:4]-@[#6,#7,#8:5]>>([C:1](=[O:6])[OH].[N:2]-[*:3]-[*:4]-[*:5])",Macrolactamisation (free acid + amine; five-membered ring and larger)
+Mac 6,[#6:1]-[n;H0:2]1:[n:3]:[n:4]:[c:5](-[#6:6]):[c;H1:7]:1>>([#6:1]-[N;H0;+0:2]=[N;H0;+1:3]=[N;H0;-1:4].[C:5](-[#6:6])#[C;H1:7]),"Intramolecular 1,4-triazole macrocyclisation by CuAAC (sibling of MC 72)"
+MC 81,[#6:1]-[N:2](-[#6:3])-[N:4]=[O:5]>>([#6:1]-[N:2]-[#6:3]).([O:5]=[N:4]-O),N-nitrosamine from a secondary amine (nitrous acid; genotoxic -- see README)
+MC 89,[CH2:1]-[c:2]>>[CH1:1](-[OH])-[c:2],Benzylic deoxygenation by hydrogenolysis (high retro fan-out)
+MC 91a,[c:1]-@[CH2:2]>>([c:1].[CH2:2]-Cl),"Intramolecular Friedel-Crafts alkylation closing a ring (Cl, high retro fan-out)"
+MC 91b,[c:1]-@[CH2:2]>>([c:1].[CH2:2]-Br),"Intramolecular Friedel-Crafts alkylation closing a ring (Br, high retro fan-out)"
+MC 91c,[c:1]-@[CH2:2]>>([c:1].[CH2:2]-I),"Intramolecular Friedel-Crafts alkylation closing a ring (I, high retro fan-out)"
+MC 92,[c:1]-@[C:2](=[O:3])-[#6:4]>>([c:1].[#6:4]-[C:2](=[O:3])-[OH]),"Intramolecular Friedel-Crafts acylation closing a ring (high retro fan-out); the acyl carbon must bear carbon, or a fused lactam disconnects to a carbamic acid"
+MC 93,[cH:1]:[n:3]>>[c:1](-[C](=[O])-[OH]):[n:3],Azine by decarboxylation of a ring-nitrogen-activated acid
+MC 97a,"[c:1](-[Cl:4]):[c:2]-[F,Cl:3]>>([cH:1]:[c:2]-[*:3]).([Cl:4]N1C(=O)CCC1=O)",Aryl halide by directed metalation ortho to a ring halogen (Cl)
+MC 97b,"[c:1](-[Br:4]):[c:2]-[F,Cl:3]>>([cH:1]:[c:2]-[*:3]).([Br:4]N1C(=O)CCC1=O)",Aryl halide by directed metalation ortho to a ring halogen (Br)
+MC 97c,"[c:1](-[I:4]):[c:2]-[F,Cl:3]>>([cH:1]:[c:2]-[*:3]).([I:4]I)",Aryl halide by directed metalation ortho to a ring halogen (I)
+Se 1,[C:5]-[Se+;D3:1](-[C:6])-!@[CH2:2]-[CH:3]-[OH:4]>>([C:5]-[Se;H0;+0:1]-[C:6]).([CH2:2]1-[CH:3]-[O:4]1).(O),Selenonium salt (selenide + epoxide)
+Se 2a,[C:5]-[Se+;D3:1](-[C:6])-!@[C:2]>>([C:5]-[Se;H0;+0:1]-[C:6]).([C:2]-[Cl]),"Selenonium salt (selenide + alkyl halide, Cl)"
+Se 2b,[C:5]-[Se+;D3:1](-[C:6])-!@[C:2]>>([C:5]-[Se;H0;+0:1]-[C:6]).([C:2]-[Br]),"Selenonium salt (selenide + alkyl halide, Br)"
+Se 2c,[C:5]-[Se+;D3:1](-[C:6])-!@[C:2]>>([C:5]-[Se;H0;+0:1]-[C:6]).([C:2]-[I]),"Selenonium salt (selenide + alkyl halide, I)"
+Se 3a,[C:1]-!@[Se;D2:2]-[C:3]>>([C:1]-[Cl]).([SeH:2]-[C:3]),"Dialkyl selenide (selenol + alkyl halide, Cl)"
+Se 3b,[C:1]-!@[Se;D2:2]-[C:3]>>([C:1]-[Br]).([SeH:2]-[C:3]),"Dialkyl selenide (selenol + alkyl halide, Br)"
+Se 3c,[C:1]-!@[Se;D2:2]-[C:3]>>([C:1]-[I]).([SeH:2]-[C:3]),"Dialkyl selenide (selenol + alkyl halide, I)"
+Se 4a,[c:1]-!@[Se;D2:2]-[C:3]>>([c:1]-[Cl]).([SeH:2]-[C:3]),"Aryl selenide (selenol + aryl halide, Cl)"
+Se 4b,[c:1]-!@[Se;D2:2]-[C:3]>>([c:1]-[Br]).([SeH:2]-[C:3]),"Aryl selenide (selenol + aryl halide, Br)"
+Se 4c,[c:1]-!@[Se;D2:2]-[C:3]>>([c:1]-[I]).([SeH:2]-[C:3]),"Aryl selenide (selenol + aryl halide, I)"
+Se 5,[Se;D2:1]-!@[Se;D2:2]>>([SeH:1]).([SeH:2]).(O=O),Diselenide (oxidative coupling of two selenols)
+Se 6a,[C:1]-@[Se;D2:2]-@[C:3]>>([C:1]-[Cl].[C:3]-[Cl]).([SeH2:2]),"Cyclic selenide from a 1,4-dihalide + selenide (Cl)"
+Se 6b,[C:1]-@[Se;D2:2]-@[C:3]>>([C:1]-[Br].[C:3]-[Br]).([SeH2:2]),"Cyclic selenide from a 1,4-dihalide + selenide (Br)"
+Se 6c,[C:1]-@[Se;D2:2]-@[C:3]>>([C:1]-[I].[C:3]-[I]).([SeH2:2]),"Cyclic selenide from a 1,4-dihalide + selenide (I)"
+P 3a,[c:1]-[P;D3:2](-[#6:3])-[#6:4]>>([c:1]-[Cl]).([P:2](-[#6:3])-[#6:4]),"Aryl phosphine (P-arylation of a secondary phosphine, Cl)"
+P 3b,[c:1]-[P;D3:2](-[#6:3])-[#6:4]>>([c:1]-[Br]).([P:2](-[#6:3])-[#6:4]),"Aryl phosphine (P-arylation of a secondary phosphine, Br)"
+P 3c,[c:1]-[P;D3:2](-[#6:3])-[#6:4]>>([c:1]-[I]).([P:2](-[#6:3])-[#6:4]),"Aryl phosphine (P-arylation of a secondary phosphine, I)"
+P 5,[O:1]-[P:2](-[O:3]-[CH2:4]-[CH2:5]-[C:6]#[N:7])-[N:8](-[CH1:9](-[CH3:10])-[CH3:11])-[CH1:12](-[CH3:13])-[CH3:14]>>([OH:1]).([Cl]-[P:2](-[O:3]-[CH2:4]-[CH2:5]-[C:6]#[N:7])-[N:8](-[CH1:9](-[CH3:10])-[CH3:11])-[CH1:12](-[CH3:13])-[CH3:14]),"Nucleoside phosphoramidite from the alcohol (2-cyanoethyl N,N-diisopropyl)"
+Gly 1a,[CH1:1](-[O:2])(-[C:3])-[C:4]#[N:5]>>([CH1:1](-[O:2])(-[C:3])-[O]-[C](-[CH3])=[O]).([C:4](#[N:5])-[Si](-[CH3])(-[CH3])-[CH3]),C-glycosyl nitrile from an anomeric acetate and TMSCN (Lewis acid)
+Gly 1b,[CH1:1](-[O:2])(-[C:3])-[C:4]#[N:5]>>([CH1:1](-[O:2])(-[C:3])-[Br]).([C:4](#[N:5])-[Si](-[CH3])(-[CH3])-[CH3]),C-glycosyl nitrile from a glycosyl bromide and TMSCN
+Gly 1c,[CH1:1](-[O:2])(-[C:3])-[C:4]#[N:5]>>([CH1:1](-[O:2])(-[C:3])-[Cl]).([C:4](#[N:5])-[Si](-[CH3])(-[CH3])-[CH3]),C-glycosyl nitrile from a glycosyl chloride and TMSCN

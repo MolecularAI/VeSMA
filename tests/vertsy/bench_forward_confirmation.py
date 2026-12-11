@@ -57,7 +57,7 @@ REFERENCE = (
 )
 PRODUCTS = int(os.environ.get("FORWARD_CONFIRMATION_PRODUCTS", "").strip() or 400)
 REPORT = os.environ.get("FORWARD_CONFIRMATION_REPORT", "").strip()
-RULE_SETS = ("hartenfeller", "medchem", "protecting-groups")
+RULE_SETS = ("tier1", "tier2", "tier3", "protecting-groups")
 ATOM_CAP = 64
 
 

@@ -962,9 +962,10 @@ def test_a_tag_scope_resolves_to_every_rule_the_tag_names() -> None:
         veto.code for veto in vetoes if veto.scope == frozenset({"tag:palladium"})
     }
     assert poisoning == {"B 7", "B 8"}
-    # Every palladium rule, and the same two rows on each. 83 and not 89 since the six `iSCB 69`
-    # rows were deleted as duplicates of `Hartenfeller 41a-f`, which carry the tag themselves.
-    assert len(codes) == 83
+    # Every palladium rule (excluding thiol S-arylation MC 64a-c, benzothiophene
+    # Hartenfeller 26a-c, and secondary-phosphine P-arylation P 3a-c whose own substrates
+    # carry the thiol/phosphine that B 7/B 8 forbid).
+    assert len(codes) == 101
     assert all(
         {vetoes[index].code for index in indices} >= poisoning for indices in in_scope
     )
@@ -1017,7 +1018,7 @@ def test_an_azine_is_too_electron_poor_for_an_electrophile() -> None:
     vetoes = read_vetoes(VETOES)
     screen = host_screen(vetoes)
     azine = {veto.code for veto in vetoes if ":[nX2]" in veto.pattern}
-    assert azine == {f"B {n}" for n in range(9, 18)}
+    assert azine == {f"B {n}" for n in (*range(9, 18), *range(39, 45))}
 
     cases = [
         ("O=[N+]([O-])c1ccccc1", False),  # nitrobenzene is made this way
@@ -1050,6 +1051,15 @@ def test_an_azine_is_too_electron_poor_for_an_electrophile() -> None:
         # While every diazine position alpha to a nitrogen is still caught.
         ("Clc1ncccn1", True),
         ("Clc1cccnn1", True),
+        # Friedel-Crafts acylation and intramolecular alkylation on azines are caught too,
+        # while simple benzene/tetralin and exocyclic alkylpyridines are spared.
+        ("CC(=O)c1cccnc1", True),
+        ("CC(=O)c1ccccc1", False),
+        ("O=C1CCc2cccnc21", True),
+        ("O=C1CCc2ccccc21", False),
+        ("c1cc2CCCc2nc1", True),
+        ("c1ccc2c(c1)CCC2", False),
+        ("Cc1ccccn1", False),
     ]
     positions = {veto.code: index for index, veto in enumerate(vetoes)}
     molecules = [molecule(smiles) for smiles, _want in cases]
@@ -1382,10 +1392,13 @@ def test_both_precision_rows_read_the_product_and_are_scoped_to_one_family() -> 
         assert vetoes[code].on == "product"
         assert vetoes[code].force == "refuse"
         assert vetoes[code].scope, f"{code} must be scoped to the reaction it is about"
-    assert all("Hartenfeller 4" in entry for entry in vetoes["B 30"].scope)
+    assert vetoes["B 30"].scope == frozenset({"tag:carbanion"})
     # Six and not twelve: the `iSCB 63a-f` half of the scope was deleted as duplicates of
     # `Hartenfeller 29a-f`, which the row still names.
     assert len(vetoes["B 31"].scope) == 6
+    assert vetoes["B 6"].scope == frozenset(
+        f"Hartenfeller 51{ch}" for ch in "abcdefghijkl"
+    )
 
 
 def test_the_protic_quench_rows_reach_an_aryllithium_through_its_tag() -> None:
@@ -1403,13 +1416,90 @@ def test_the_protic_quench_rows_reach_an_aryllithium_through_its_tag() -> None:
     assert {veto.scope for veto in vetoes if veto.code in protic} == {
         frozenset({"tag:carbanion"})
     }
-    for code in ("MC 97a", "MC 97b", "MC 97c", "Hartenfeller 45a"):
+    for code in ("MC 97a", "MC 97b", "MC 97c", "MC 66a", "Hartenfeller 45a"):
         reached = {
             vetoes[index].code for index in vetoes_in_scope(vetoes, (code,), tags)[0]
         }
-        assert protic <= reached, code
+        assert (protic | {"B 30", "B 49"}) <= reached, code
     # And a reaction with no carbanion in it is still spared them.
     untagged = {
         vetoes[index].code for index in vetoes_in_scope(vetoes, ("MC 5",), tags)[0]
     }
     assert not (protic & untagged)
+
+
+def test_every_shipped_veto_matches_its_example_hit_and_spares_its_example_clear() -> (
+    None
+):
+    """Every shipped veto carries positive and decoy SMILES in the table, verified here."""
+    vetoes = read_vetoes(VETOES)
+    screen = host_screen(vetoes)
+    with VETOES.open(newline="") as handle:
+        raw_rows = list(csv.DictReader(handle))
+
+    assert len(raw_rows) == len(vetoes)
+    for index, (veto, raw) in enumerate(zip(vetoes, raw_rows, strict=True)):
+        hits_smi = [s.strip() for s in raw["example_hit"].split(";") if s.strip()]
+        clears_smi = [s.strip() for s in raw["example_clear"].split(";") if s.strip()]
+        assert hits_smi, f"{veto.code} must declare at least one example_hit"
+        assert clears_smi, f"{veto.code} must declare at least one example_clear"
+
+        hit_mols = [molecule(smiles) for smiles in hits_smi]
+        hit_pairs = [(index, row_idx) for row_idx in range(len(hit_mols))]
+        hit_results = np.asarray(screen(hit_mols, hit_pairs), dtype=bool).tolist()
+        msg = f"{veto.code} missed example_hit: {list(zip(hits_smi, hit_results))}"
+        assert all(hit_results), msg
+
+        clear_mols = [molecule(smiles) for smiles in clears_smi]
+        clear_pairs = [(index, row_idx) for row_idx in range(len(clear_mols))]
+        clear_results = np.asarray(screen(clear_mols, clear_pairs), dtype=bool).tolist()
+        msg = (
+            f"{veto.code} matched example_clear: {list(zip(clears_smi, clear_results))}"
+        )
+        assert not any(clear_results), msg
+
+
+def test_no_shipped_veto_condemns_an_in_scope_rules_own_forward_example() -> None:
+    """No veto or tag assignment may accidentally self-veto a valid rule's own clean example."""
+    from tests.vertsy.test_forward_templates import forward_rows, row_examples
+
+    vetoes = read_vetoes(VETOES)
+    tags = read_tags(TAGS)
+    screen = host_screen(vetoes)
+
+    template_dir = external_data_root() / "templates"
+    retro_codes: list[str] = []
+    for path in sorted(template_dir.glob("templates-*.csv")):
+        if path.name in ("templates-forward.csv", "templates-vetoes.csv"):
+            continue
+        with path.open(newline="") as handle:
+            retro_codes.extend(row["template_code"] for row in csv.DictReader(handle))
+
+    in_scope = dict(
+        zip(retro_codes, vetoes_in_scope(vetoes, retro_codes, tags), strict=True)
+    )
+    collisions: list[tuple[str, str, str, str]] = []
+    for row in forward_rows():
+        probed = [c.strip() for c in row["probes"].split(";") if c.strip()]
+        if not probed:
+            continue
+        for pre_str, prod_str in row_examples(row):
+            prod_mol = molecule(prod_str)
+            pre_mols = [molecule(part) for part in pre_str.split(".")]
+            pre_union = cmol_union(pre_mols) if len(pre_mols) > 1 else pre_mols[0]
+            for retro_code in probed:
+                veto_indices = in_scope[retro_code]
+                for side, mol in (("product", prod_mol), ("precursors", pre_union)):
+                    pairs = [(vi, 0) for vi in veto_indices if vetoes[vi].on == side]
+                    if not pairs:
+                        continue
+                    matched = np.asarray(screen([mol], pairs), dtype=bool).tolist()
+                    for (vi, _), hit in zip(pairs, matched, strict=True):
+                        veto = vetoes[vi]
+                        condemned = hit if veto.sense == "forbid" else not hit
+                        if condemned:
+                            collisions.append(
+                                (veto.code, retro_code, row["forward_code"], side)
+                            )
+
+    assert not collisions, f"Self-veto collisions detected: {collisions}"

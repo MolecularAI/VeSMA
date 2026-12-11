@@ -71,7 +71,7 @@ ROUTES = (
     external_data_root() / "external" / "paroutes" / "processed" / "n1-routes.json.gz"
 )
 REAGENTS = external_data_root() / "templates" / "stock-common-reagents.smi"
-RULE_SETS = ("hartenfeller", "medchem", "protecting-groups")
+RULE_SETS = ("tier1", "tier2", "tier3", "protecting-groups")
 RUN_DIR = os.environ.get("REFERENCE_ROUTES_RUN_DIR", "").strip()
 IGNORE = os.environ.get("REFERENCE_ROUTES_IGNORE", "").strip() or "reagents"
 """Which precursors are not part of a disconnection: `reagents` or `stock`.

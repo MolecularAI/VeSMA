@@ -32,14 +32,12 @@ from vesma.keyer import cmol_smiles_keyer
 
 TEMPLATES = external_data_root() / "templates"
 FORWARD = TEMPLATES / "templates-forward.csv"
-# Every table a `probes` entry may name. Hartenfeller is vendored; the rest are written here.
+# Every retro table a `probes` entry may name: the three synthesis tiers plus protecting groups.
 PARTNER_SETS = (
-    TEMPLATES / "templates-medchem.csv",
+    TEMPLATES / "templates-tier1-robust.csv",
+    TEMPLATES / "templates-tier2-standard.csv",
+    TEMPLATES / "templates-tier3-exotic.csv",
     TEMPLATES / "templates-protecting-groups.csv",
-    TEMPLATES / "templates-selenium.csv",
-    TEMPLATES / "templates-carbohydrate.csv",
-    TEMPLATES / "templates-phosphorus.csv",
-    TEMPLATES / "templates-hartenfeller.csv",
 )
 
 
@@ -83,6 +81,27 @@ def pairings() -> tuple[tuple[str, str], tuple[str, ...]]:
 def molecule(smiles: str):
     built, _info = cmol_from_smiles(smiles)
     return built
+
+
+def row_examples(row: dict[str, str]) -> tuple[tuple[str, str], ...]:
+    """Every ``(precursors, product)`` example pair carried by a forward row.
+
+    Multi-shape forward rows (one general forward SMARTS probing retro variants with distinct
+    product shapes) separate parallel examples with ``;`` in ``example_precursors`` and
+    ``example_product``, matching the ``;`` delimiter already used by ``probes`` and ``scope``.
+    """
+    precursors = [
+        part.strip() for part in row["example_precursors"].split(";") if part.strip()
+    ]
+    products = [
+        part.strip() for part in row["example_product"].split(";") if part.strip()
+    ]
+    msg = (
+        f"{row['forward_code']}: mismatched example counts "
+        f"({len(precursors)} vs {len(products)})"
+    )
+    assert precursors and len(precursors) == len(products), msg
+    return tuple(zip(precursors, products, strict=True))
 
 
 def ids() -> list[str]:
@@ -142,17 +161,21 @@ def test_every_forward_row_reproduces_its_partners_product(row) -> None:
     different reaction from the one it is paired with, and every count it produces is about the wrong
     chemistry.
     """
-    parts = [molecule(part) for part in row["example_precursors"].split(".")]
-    outcomes = generate_precursors(
-        product=cmol_union(parts),
-        reaction=parse_reaction_smarts(row["forward_template"]),
-    )
-    produced = {
-        cmol_smiles_keyer.encode(component)
-        for outcome in outcomes
-        for component in outcome.precursors
-    }
-    assert cmol_smiles_keyer.encode(molecule(row["example_product"])) in produced
+    reaction = parse_reaction_smarts(row["forward_template"])
+    for example_precursors, example_product in row_examples(row):
+        parts = [molecule(part) for part in example_precursors.split(".")]
+        outcomes = generate_precursors(product=cmol_union(parts), reaction=reaction)
+        produced = {
+            cmol_smiles_keyer.encode(component)
+            for outcome in outcomes
+            for component in outcome.precursors
+        }
+        expected_key = cmol_smiles_keyer.encode(molecule(example_product))
+        msg = (
+            f"{row['forward_code']}: {example_precursors} "
+            f"did not produce {example_product}"
+        )
+        assert expected_key in produced, msg
 
 
 @pytest.mark.parametrize("row", forward_rows(), ids=ids())
@@ -205,8 +228,9 @@ def test_a_forward_rule_has_the_arity_of_its_partners_precursor_side() -> None:
     assert arity["FWD H 47"] == 2  # Hartenfeller 47 names both partners
     assert arity["FWD MC 102"] == 1  # the same reaction, intramolecular
     assert all(
-        count == len(row["example_precursors"].split("."))
+        count == len(example_precursors.split("."))
         for row, count in zip(forward_rows(), arity.values())
+        for example_precursors, _example_product in row_examples(row)
     )
 
 
@@ -222,7 +246,13 @@ def test_pairings_resolve_to_the_ids_a_graph_actually_stores() -> None:
     not know which hydroxyl was intended, so both the primary and the secondary chlorination probe
     the same disconnection.
     """
-    probes = {row["forward_code"]: row["probes"].split(";") for row in forward_rows()}
+    probes = {
+        row["forward_code"]: [
+            *row["probes"].split(";"),
+            *(row.get("scope") or "").split(";"),
+        ]
+        for row in forward_rows()
+    }
     retro_ids = {"FGI 1a": 10, "FGI 4a": 11, "PG 9": 12}
     forward_ids = {"FWD FGI 1": 0, "FWD FGI 4": 1, "FWD PG 9": 2}
 
@@ -275,52 +305,21 @@ def test_the_bench_resolves_the_table_against_a_rule_set_it_compiled() -> None:
     from tests.vertsy.bench_host_aostar import (
         TEMPLATE_FILES,
         load_forward_library,
-        load_template_library,
+        load_merged_library,
     )
 
-    _count, _smarts, sources = load_template_library(
-        "medchem", TEMPLATE_FILES["medchem"]
+    merged = load_merged_library(
+        tuple(
+            (name, TEMPLATE_FILES[name])
+            for name in ("tier1", "tier2", "tier3", "protecting-groups")
+        )
     )
-    forward = load_forward_library(sources)
+    forward = load_forward_library(merged.sources)
 
     assert len(forward.smarts) == len(forward_rows())
-    # 88 before the nine intramolecular siblings `MC 99`-`MC 103` were written and paired,
-    # 97 before `MC 104` added lactonisation beside the esterification that now refuses it, and 98
-    # before `MC 105a`/`MC 105b` gave `FWD iSCB 68o` the ester-from-acyl-chloride disconnection it
-    # had been pointing at an amide rule for.
-    # 100 before the sixteen rows that closed the recorded-route gaps -- six amine N-alkylations,
-    # the dehydration, three POBr3 azine halogenations and six gamma rows for the 1,2-diazines.
-    assert forward.paired_rules == 121
-    # Two forward rows apiece for the halide FGIs -- `FWD FGI 1` and `FWD FGI 4` are one
-    # chemistry written against two retro spellings -- and one apiece for everything since. The
-    # old blanket "exactly two" was an accident of the table holding only the first kind.
-    #
-    # The tail shortened when the hydride reductions started naming their reagent. `FWD MC 5`
-    # and `FWD MC 6` carried a `scope` pairing apiece listing the stronger hydrides, because the
-    # pattern could not say "either hydride does this" while the reagent was implicit. It can now
-    # -- `[BH4-,AlH4-]` on the left-hand side -- so those pairings are gone and the rules they
-    # named lost a forward partner each.
-    counts = sorted(len(found) for found in forward.index.values())
-
-    # One rule now carries three forward rows: `MC 73a` became the single sulfonate-ester
-    # disconnection, with the sulfonyl group riding a mapped star, so the mesylate, tosylate and
-    # triflate forward rules all probe it. The two rows they used to probe are gone, which is
-    # also why the paired total fell by two.
-    # Five more singletons: the directed-metalation rules `MC 97a` to `MC 97c`, each probed by
-    # the one forward row that describes its own halogen source, and the two gamma POCl3 rules.
-    # Nine more singletons: the intramolecular siblings `MC 99` to `MC 103`, each probed by the
-    # one forward row that describes the ring closure. Three of them share a row apiece --
-    # `FWD MC 100` probes `MC 100a/b/c` -- because one pattern covers all three halogens, which
-    # is how their bimolecular parents are written too.
-    # And `MC 75` picked up a second row: `FWD MC 75` and `FWD iSCB 70` now both probe
-    # `MC 75;iSCB 70`, because those two retro rules became one and whichever survives the loader's
-    # dedup has to stay paired. Without that, the dropped code's forward row would lose its pairing
-    # and join the competitor pool -- competing against the surviving twin's own step, which is the
-    # measured gap where `MC 75` and `iSCB 70` each appeared as the other's competitor.
-    # 89 in the one-row tier before the sixteen rows that closed the recorded-route gaps; every
-    # one of them landed there, which is what a row written as its partner's own inverse looks like.
-    assert counts == [1] * 110 + [2] * 10 + [3] * 1, counts
-    assert forward.paired_rules < len(sources)  # and most of the set is unprobed
+    # 100% of the curated retro library is now paired with at least one forward row.
+    assert forward.paired_rules == len(merged.sources) == 493
+    assert all(len(found) >= 1 for found in forward.index.values())
 
 
 def test_the_cpu_arm_runs_every_forward_row_and_the_rdkit_arm_runs_the_unimolecular_ones() -> (
@@ -333,79 +332,26 @@ def test_the_cpu_arm_runs_every_forward_row_and_the_rdkit_arm_runs_the_unimolecu
     two-component forward rule has no way to receive its second starting material. Vesma's matcher
     matches a disconnected pattern into the disconnected graph `cmol_union` builds, so it has no
     such limit.
-
-    Thirty-four of the forty-four rows need two starting materials, which means the bulk of this
-    table and the whole competitor channel live on the vesma-native arm.
     """
     from tests.vertsy.bench_host_aostar import (
         TEMPLATE_FILES,
         load_forward_library,
-        load_template_library,
+        load_merged_library,
     )
 
-    _count, _smarts, sources = load_template_library(
-        "hartenfeller", TEMPLATE_FILES["hartenfeller"]
+    merged = load_merged_library(
+        tuple(
+            (name, TEMPLATE_FILES[name])
+            for name in ("tier1", "tier2", "tier3", "protecting-groups")
+        )
     )
-    forward = load_forward_library(sources)
+    forward = load_forward_library(merged.sources)
 
     unimolecular = [rule for rule, arity in enumerate(forward.arities) if arity == 1]
     multi = [rule for rule, arity in enumerate(forward.arities) if arity >= 2]
 
-    # Far more multi-component rows than unimolecular ones, and the ratio is not an accident:
-    # every one of ChemoDOTS' 62 rules joins two things, because that is what a combinatorial
-    # library enumerates. What is left unimolecular is a functional-group interconversion or a
-    # protection whose reagent the retro partner does not name -- so this count *falls* as the
-    # retro table names more of them, and fifteen rows moved across when it did.
-    #
-    # Naming the reagent is what lets a rule be a competitor at all: the arity filter asks
-    # "could this fire in this pot", and a rule needing NBS can only answer yes where NBS is a
-    # precursor. A formylation or a benzylic bromination had no way to say that while it was
-    # unimolecular, so it was excluded from the channel by construction rather than by chemistry.
-    #
-    # Five of the unimolecular rows are unimolecular for a different reason, and they are why this
-    # count is read by groups rather than by dots: `FWD MC 99` to `FWD MC 103` describe the
-    # *intramolecular* half of a reaction whose bimolecular half is already here, so their one
-    # starting material carries both halves and their left-hand side is `(A.B)`.
-    # Six before the intramolecular siblings, and `FWD MC 104` is the seventh of that kind: its
-    # left-hand side is `(A.B)`, one hydroxy acid closing on itself.
-    # 129 multi before `FWD MC 105b`, the aryl half of the acyl-chloride esterification; 61/130
-    # before the nine halogenations named their reagent -- SOCl2, CBr4/PPh3, I2/PPh3 -- and 52/139
-    # before the fifteen protections, acetals and sulfonylations named theirs, and 37/154 before the
-    # two ester hydrolyses named their water, and 35/156 before the azide displacements, the Boc and
-    # acetate removals and the Suzuki boron named theirs, and 30/161 before the azine chlorinations
-    # and the deprotections named POCl3, hydrazine, fluoride and their waters. Each named reagent moves its
-    # row from unimolecular to multi-component, which is the whole point: the pot really does hold
-    # two starting materials.
-    #
-    # 16/175 before the thirteen rows that closed the gaps the recorded PaRoutes routes exposed:
-    # amine N-alkylation, the POBr3 azine halogenations and their 1,2-diazine ring shapes, the
-    # benzothiazole from an acid. Twelve of those name a second starting material; the thirteenth,
-    # `FWD MC 107`, is the tertiary-benzylic dehydration, and it is unimolecular for the first
-    # reason in this comment rather than the second -- the acid is the medium, not a precursor.
-    # 17/187 before `FWD MC 38` and `FWD MC 39` named their hypochlorite, which is this comment's
-    # first paragraph happening again: the count falls as the table names more of its reagents.
-    # 15/189 before the thirteen rows that had been crossing a heavy atom named theirs -- hydrazine,
-    # ammonia, hydroxylamine, magnesium, water, a boric acid -- and the six reductive aminations
-    # named their hydride. `FWD MC 79`, alkene hydrogenation, is one of the two left unimolecular
-    # by hydrogen gas rather than by anybody's choice.
-    # 13/191 before the four destructive rows -- N-halogenation by a halosuccinimide, the
-    # hypochlorite N-chlorination, and the two amide dehydrations -- which is the count rising for
-    # the first time in this comment's history rather than falling. Each names its reagent as a
-    # left-hand component, which is what a destructive row has to do: the whole claim is that this
-    # reagent is in the pot and eats a bystander group, so a row that left it implicit would fire
-    # on substrate alone and say nothing about the medium.
-    # 13/195 before `FWD DEG 7`, the N-iodination by molecular iodine, which the first severity
-    # measurement asked for: `MC 97c` halogenates with `II` rather than an N-halosuccinimide, so
-    # `FWD DEG 3` could not see it and the channel read a clean 0 on a substrate carrying a free
-    # aniline.
-    assert len(unimolecular) == 14 and len(multi) == 207
-    # And the pairing this buys against a real rule set, which is the number a run prints. 168 and
-    # not 183 since the fifteen duplicate `iSCB` rows were deleted; each was already dropped at load,
-    # so this count fell without any pairing losing a rule that compiles. 169 once `Hartenfeller 4b`
-    # gave the benzothiazole the carboxylic-acid route its benzoxazole twin already had; 172 once
-    # `Hartenfeller 52` split into four C4/C5 carbon-or-hydrogen variants.
-    assert forward.paired_rules == 172
-    assert forward.paired_rules / len(sources) > 0.95
+    assert len(unimolecular) == 27 and len(multi) == 293
+    assert forward.paired_rules == len(merged.sources)
 
 
 def test_the_competitor_channel_has_the_multi_component_rules_to_work_with() -> None:
@@ -417,11 +363,9 @@ def test_the_competitor_channel_has_the_multi_component_rules_to_work_with() -> 
     )
     from vertsy.selectivity import competitor_probe
 
-    _count, _smarts, sources = load_template_library(
-        "medchem", TEMPLATE_FILES["medchem"]
-    )
+    _count, _smarts, sources = load_template_library("tier1", TEMPLATE_FILES["tier1"])
     forward = load_forward_library(sources)
-    assert sum(1 for arity in forward.arities if arity >= 2) == 207
+    assert sum(1 for arity in forward.arities if arity >= 2) == 293
 
     # The probe refuses to be built without a union, because every rule it runs needs one.
     with pytest.raises(TypeError):
@@ -431,16 +375,9 @@ def test_the_competitor_channel_has_the_multi_component_rules_to_work_with() -> 
 # ------------------------------------------------------------ the pairing composes both ways
 
 
-#: Pairings that are right about the *reaction* and cannot compose, because the vendored retro
-#: rule's own precursors do not react. `Hartenfeller 57`/`58` write the urea disconnection as
-#: ``[N:3]-[C:1](=O)-[N:2]>>[N:3]-[C:1]=O.[N:2]``, and the carbonyl carbon then gains an implicit
-#: hydrogen: the precursor is an N-substituted *formamide*, not the isocyanate the author meant,
-#: and a formamide does not make a urea with an amine. The vendored table is the source of truth
-#: and is not edited here, so the pairing stays and the probe reports **silent** -- which is the
-#: correct verdict, and is charged as low confidence rather than treated as clean.
-#:
-#: Asserted to still not compose, so this list cannot rot into a way of muting a real regression.
-RETRO_PRECURSORS_DO_NOT_REACT = frozenset({"Hartenfeller 57", "Hartenfeller 58"})
+#: Pairings whose retro precursors cannot react forward. Now empty: `Hartenfeller 57` and `58`
+#: were fixed to emit isocyanates / isothiocyanates rather than formamides / thioformamides.
+RETRO_PRECURSORS_DO_NOT_REACT: frozenset[str] = frozenset()
 
 
 def forward_outcomes(template: str, parts) -> set[frozenset]:
@@ -473,27 +410,41 @@ def test_a_pairing_that_can_be_composed_does_compose(pairing: tuple[str, str]) -
     """
     forward_code, retro_code = pairing
     row = next(each for each in forward_rows() if each["forward_code"] == forward_code)
-    retro = partner_templates()[retro_code]
-    product = molecule(row["example_product"])
-    wanted = cmol_smiles_keyer.encode(product)
+    retro = parse_reaction_smarts(partner_templates()[retro_code])
+    matched_any = False
+    for _example_precursors, example_product in row_examples(row):
+        product = molecule(example_product)
+        wanted = cmol_smiles_keyer.encode(product)
+        splits = generate_precursors(product=product, reaction=retro)
+        if not splits:
+            continue
+        matched_any = True
+        if retro_code in RETRO_PRECURSORS_DO_NOT_REACT:
+            rebuilt_any = any(
+                wanted in outcome
+                for split in splits
+                for outcome in forward_outcomes(
+                    row["forward_template"], split.precursors
+                )
+            )
+            msg = (
+                f"{retro_code} now composes -- "
+                f"drop it from RETRO_PRECURSORS_DO_NOT_REACT"
+            )
+            assert not rebuilt_any, msg
+            continue
 
-    splits = generate_precursors(product=product, reaction=parse_reaction_smarts(retro))
-    if not splits:
-        pytest.skip(f"{retro_code} does not split this forward row's example product")
-    if retro_code in RETRO_PRECURSORS_DO_NOT_REACT:
-        assert not any(
-            wanted in outcome
+        rebuilt = [
+            forward_outcomes(row["forward_template"], split.precursors)
             for split in splits
-            for outcome in forward_outcomes(row["forward_template"], split.precursors)
-        ), f"{retro_code} now composes -- drop it from RETRO_PRECURSORS_DO_NOT_REACT"
-        return
-
-    rebuilt = [
-        forward_outcomes(row["forward_template"], split.precursors) for split in splits
-    ]
-    assert any(wanted in outcome for outcomes in rebuilt for outcome in outcomes), (
-        f"{forward_code} cannot rebuild {row['example_product']} from the precursors "
-        f"{retro_code} makes of it -- the two halves disagree about scope"
+        ]
+        assert any(wanted in outcome for outcomes in rebuilt for outcome in outcomes), (
+            f"{forward_code} cannot rebuild {example_product} from the precursors "
+            f"{retro_code} makes of it -- the two halves disagree about scope"
+        )
+    assert matched_any, (
+        f"{retro_code} did not split any of {forward_code}'s example products: "
+        f"{row['example_product']}"
     )
 
 
@@ -644,39 +595,30 @@ def test_what_a_declaring_row_gains_is_exactly_its_reagent(
     from vesma.keyer import cmol_rdkit_smiles_keyer
 
     row = next(one for one in forward_rows() if one["forward_code"] == code)
-    pot = cmol_union([molecule(part) for part in row["example_precursors"].split(".")])
-    wanted = cmol_rdkit_smiles_keyer.encode(molecule(row["example_product"]))
-    outcome = next(
-        one
-        for one in generate_precursors(
-            pot, parse_reaction_smarts(row["forward_template"])
+    reaction = parse_reaction_smarts(row["forward_template"])
+    for example_precursors, example_product in row_examples(row):
+        pot = cmol_union([molecule(part) for part in example_precursors.split(".")])
+        wanted = cmol_rdkit_smiles_keyer.encode(molecule(example_product))
+        outcome = next(
+            one
+            for one in generate_precursors(pot, reaction)
+            if any(
+                cmol_rdkit_smiles_keyer.encode(part) == wanted
+                for part in one.precursors
+            )
         )
-        if any(
-            cmol_rdkit_smiles_keyer.encode(part) == wanted for part in one.precursors
-        )
-    )
-    emitted: Counter[int] = Counter()
-    for part in outcome.precursors:
-        emitted += composition(part)
-    lost, gained = difference(composition(pot), emitted)
+        emitted: Counter[int] = Counter()
+        for part in outcome.precursors:
+            emitted += composition(part)
+        lost, gained = difference(composition(pot), emitted)
 
-    # The reagent is named on the left now, so nothing is gained and nothing is lost.
-    assert not gained and not lost
-    # And it really is that reagent: its formula is one of the row's own starting materials.
-    #
-    # Read from `example_precursors` rather than from the template's left-hand side. The earlier
-    # version parsed each left-hand component as a molecule and skipped whatever would not parse,
-    # on the reasoning that a substrate side is a query and only a reagent literal could answer.
-    # That made the check available only to rows that spell their reagent *unmapped* -- and so it
-    # argued for the weaker notation, since a mapped reagent is a query too. Mapping is the better
-    # statement where the reagent's atoms go somewhere nameable: hypochlorite's oxygen becomes the
-    # water's and its chlorine becomes the chloride, which `([O-;H0:4][Cl:5])` says and
-    # `([O-]Cl)` only balances by count. The example precursors are a statement of fact about the
-    # row either way, so the check belongs there and the notation is free.
-    named = []
-    for piece in row["example_precursors"].split("."):
-        named.append(hill_formula(composition(molecule(piece))))
-    assert reagent in named
+        # The reagent is named on the left now, so nothing is gained and nothing is lost.
+        assert not gained and not lost
+        named = [
+            hill_formula(composition(molecule(piece)))
+            for piece in example_precursors.split(".")
+        ]
+        assert reagent in named
 
 
 def test_no_forward_row_leaves_any_side_unstated() -> None:
@@ -745,7 +687,7 @@ def test_a_reaction_supplies_what_its_own_forward_rule_needs() -> None:
     merged = load_merged_library(
         tuple(
             (name, TEMPLATE_FILES[name])
-            for name in ("hartenfeller", "medchem", "protecting-groups")
+            for name in ("tier1", "tier2", "tier3", "protecting-groups")
         )
     )
     forward = load_forward_library(merged.sources)
@@ -815,7 +757,7 @@ def test_step_mixture_actually_names_peaks() -> None:
     merged = load_merged_library(
         tuple(
             (name, TEMPLATE_FILES[name])
-            for name in ("hartenfeller", "medchem", "protecting-groups")
+            for name in ("tier1", "tier2", "tier3", "protecting-groups")
         )
     )
     forward = load_forward_library(merged.sources)
@@ -906,7 +848,10 @@ REDOX_HYDROGEN = {
     # state, but the two-electron reduction of O2 gives **peroxide**, and that is 1:1 -- so
     # `H 3`, `H 4`, `H 5` and `H 49` name the dioxygen and emit the H2O2 it becomes. See
     # `DECLARED_REAGENTS`.
+    "FWD MC 37": "reductant",
     "FWD MC 79": "reductant",
+    "FWD MC 80": "reductant",
+    "FWD MC 89": "reductant",
     "FWD PG 15r": "reductant",
     "FWD PG 2r": "reductant",
     "FWD PG 19r": "reductant",
@@ -937,31 +882,32 @@ def test_a_redox_row_balances_on_heavy_atoms_and_moves_hydrogen_the_right_way(
     row = next(one for one in forward_rows() if one["forward_code"] == code)
     # The tag is what the direction is checked against, so it has to be there.
     assert direction in row["requires"]
-    pot = cmol_union([molecule(part) for part in row["example_precursors"].split(".")])
-    wanted = cmol_rdkit_smiles_keyer.encode(molecule(row["example_product"]))
-    outcome = next(
-        one
-        for one in generate_precursors(
-            pot, parse_reaction_smarts(row["forward_template"])
+    reaction = parse_reaction_smarts(row["forward_template"])
+    for example_precursors, example_product in row_examples(row):
+        pot = cmol_union([molecule(part) for part in example_precursors.split(".")])
+        wanted = cmol_rdkit_smiles_keyer.encode(molecule(example_product))
+        outcome = next(
+            one
+            for one in generate_precursors(pot, reaction)
+            if any(
+                cmol_rdkit_smiles_keyer.encode(part) == wanted
+                for part in one.precursors
+            )
         )
-        if any(
-            cmol_rdkit_smiles_keyer.encode(part) == wanted for part in one.precursors
+        emitted: Counter[int] = Counter()
+        for part in outcome.precursors:
+            emitted += composition(part)
+
+        heavy_lost, heavy_gained = difference(
+            heavy_only(composition(pot)), heavy_only(emitted)
         )
-    )
-    emitted: Counter[int] = Counter()
-    for part in outcome.precursors:
-        emitted += composition(part)
+        assert not hill_formula(heavy_lost) and not hill_formula(heavy_gained)
 
-    heavy_lost, heavy_gained = difference(
-        heavy_only(composition(pot)), heavy_only(emitted)
-    )
-    assert not hill_formula(heavy_lost) and not hill_formula(heavy_gained)
-
-    lost, gained = difference(composition(pot), emitted)
-    if direction == "reductant":
-        assert hill_formula(gained) and not hill_formula(lost)
-    else:
-        assert hill_formula(lost) and not hill_formula(gained)
+        lost, gained = difference(composition(pot), emitted)
+        if direction == "reductant":
+            assert hill_formula(gained) and not hill_formula(lost)
+        else:
+            assert hill_formula(lost) and not hill_formula(gained)
 
 
 def test_the_table_accounts_for_every_atom() -> None:
@@ -991,33 +937,41 @@ def test_the_table_accounts_for_every_atom() -> None:
     crossings: dict[str, tuple[str, str]] = {}
     for row in forward_rows():
         code = row["forward_code"]
-        pot = cmol_union(
-            [molecule(part) for part in row["example_precursors"].split(".")]
-        )
-        wanted = cmol_rdkit_smiles_keyer.encode(molecule(row["example_product"]))
-        outcome = next(
-            one
-            for one in generate_precursors(
-                pot, parse_reaction_smarts(row["forward_template"])
+        reaction = parse_reaction_smarts(row["forward_template"])
+        row_classes: set[tuple[str, tuple[str, str]]] = set()
+        for example_precursors, example_product in row_examples(row):
+            pot = cmol_union([molecule(part) for part in example_precursors.split(".")])
+            wanted = cmol_rdkit_smiles_keyer.encode(molecule(example_product))
+            outcome = next(
+                one
+                for one in generate_precursors(pot, reaction)
+                if any(
+                    cmol_rdkit_smiles_keyer.encode(part) == wanted
+                    for part in one.precursors
+                )
             )
-            if any(
-                cmol_rdkit_smiles_keyer.encode(part) == wanted
-                for part in one.precursors
-            )
-        )
-        emitted: Counter[int] = Counter()
-        charge = 0
-        for part in outcome.precursors:
-            emitted += composition(part)
-            charge += net_charge(part)
-        # A reagent ion leaves as an ion, in every row, with no exceptions listed.
-        assert charge == net_charge(pot), code
+            emitted: Counter[int] = Counter()
+            charge = 0
+            for part in outcome.precursors:
+                emitted += composition(part)
+                charge += net_charge(part)
+            # A reagent ion leaves as an ion, in every row, with no exceptions listed.
+            assert charge == net_charge(pot), f"{code}: {example_precursors}"
 
-        lost, gained = difference(composition(pot), emitted)
-        moved = dict(list(lost.items()) + list(gained.items()))
-        if any(z != 1 for z in moved):
-            crossings[code] = (hill_formula(gained), hill_formula(lost))
-        elif moved:
+            lost, gained = difference(composition(pot), emitted)
+            moved = dict(list(lost.items()) + list(gained.items()))
+            if any(z != 1 for z in moved):
+                row_classes.add(("cross", (hill_formula(gained), hill_formula(lost))))
+            elif moved:
+                row_classes.add(("h_only", ("", "")))
+            else:
+                row_classes.add(("balanced", ("", "")))
+        msg = f"{code}: inconsistent balance across examples: {row_classes}"
+        assert len(row_classes) == 1, msg
+        kind, crossing = next(iter(row_classes))
+        if kind == "cross":
+            crossings[code] = crossing
+        elif kind == "h_only":
             hydrogen_only.add(code)
         else:
             balanced.add(code)
@@ -1190,7 +1144,7 @@ def test_a_rules_yield_is_the_best_of_its_forward_partners() -> None:
     merged = load_merged_library(
         tuple(
             (name, TEMPLATE_FILES[name])
-            for name in ("hartenfeller", "medchem", "protecting-groups")
+            for name in ("tier1", "tier2", "tier3", "protecting-groups")
         )
     )
     forward = load_forward_library(merged.sources)
@@ -1210,10 +1164,21 @@ def test_a_rules_yield_is_the_best_of_its_forward_partners() -> None:
         rule = by_code[code]
         assert forward.yields[rule] == max(row_yield[one] for one in forward_codes)
 
-    # Every curated value is one of the bands, and a rule nobody paired is simply absent.
+    # Every curated value is one of the bands, and every curated retro rule is now paired.
     assert set(forward.yields.values()) <= YIELD_BANDS
-    # Most rules have no forward partner at all.
-    assert len(forward.yields) < len(merged.sources)
+    assert len(forward.yields) == len(merged.sources)
+
+
+def test_every_authored_retro_rule_has_a_forward_partner() -> None:
+    """100% forward coverage: every authored retro rule appears in ``probes`` of a forward row."""
+    probed = {
+        code.strip()
+        for row in forward_rows()
+        for code in row["probes"].split(";")
+        if code.strip()
+    }
+    missing = sorted(partner_codes() - probed)
+    assert not missing, f"authored retro rules with no forward partner: {missing}"
 
 
 def test_the_two_price_readings_are_selected_from_one_place() -> None:

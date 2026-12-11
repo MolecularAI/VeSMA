@@ -146,3 +146,8 @@ O=P(Br)(Br)Br	phosphoryl bromide	commodity reagent
 [Mg]	magnesium	commodity reagent; the metal a Grignard is made from, named the way `[Zn]` is for the Negishi rows -- H 44 and H 45 assume it
 O=O	dioxygen	commodity reagent; air's oxidant, nameable as a molecule -- what stops the aerobic rows naming it is the 2:1 ratio, not the spelling
 N#N	dinitrogen	commodity reagent; air's bulk, and the by-product a Staudinger reduction releases from the azide
+F	hydrogen fluoride	commodity reagent; fluorinating source for Balz-Schiemann (MC 10)
+F[B-](F)(F)F	tetrafluoroborate	commodity reagent, bottled as HBF4 or NaBF4; named as the anion for Balz-Schiemann
+CCN(CC)S(F)(F)F	diethylaminosulfur trifluoride (DAST)	commodity reagent; deoxyfluorinating agent for MC 54, shedding HF and diethylaminosulfinyl fluoride
+CC(C)(C)S(=O)Cl	tert-butanesulfinyl chloride	commodity reagent; sulfinylating agent for Ellman tert-butanesulfinamide (MC 63)
+CCOP(=O)(Cl)OCC	diethyl chlorophosphate	commodity reagent; phosphorylating agent for phosphate esters (MC 69)

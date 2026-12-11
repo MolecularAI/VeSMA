@@ -54,6 +54,7 @@ from tests.vertsy.bench_host_aostar import (
     GREEDY_STEP,
     PAROUTES,
     RELAXED_STEP,
+    RULE_SET_PRESETS,
     STOCK_FILES,
     TEMPLATE_FILES,
     Arm,
@@ -250,10 +251,11 @@ def gather_inputs(targets_default: str) -> Inputs:
     rule_sets = parse_inputs(
         env_text(
             "GAPS_RULE_SET",
-            "hartenfeller,medchem,protecting-groups,carbohydrate,selenium",
+            "tier1,tier2,tier3,protecting-groups",
         ),
         TEMPLATE_FILES,
         "GAPS_RULE_SET",
+        presets=RULE_SET_PRESETS,
     )
     stocks = parse_inputs(
         env_text("GAPS_STOCK", "n1,common-reagents"), STOCK_FILES, "GAPS_STOCK"

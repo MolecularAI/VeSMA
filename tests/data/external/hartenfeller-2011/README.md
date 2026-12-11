@@ -6,8 +6,9 @@ Layout:
   the ChemoDOTS Zenodo v2 record, `https://doi.org/10.5281/zenodo.12093823`,
   file URL
   `https://zenodo.org/records/12093823/files/ChemoDOTS_list_of_chemical_reactions.xlsx?download=1`
-**The derived template table has moved to `tests/data/templates/templates-hartenfeller.csv`,
-beside the other hand-written tables, and this directory now holds only the upstream workbook.**
+**The derived template table has moved into the tiered hand-authored tables under
+`tests/data/templates/` (`templates-tier1-robust.csv`, `templates-tier2-standard.csv`,
+`templates-tier3-exotic.csv`), and this directory now holds only the upstream workbook.**
 It was shelved here because of where its *reaction list* came from, but the table is not vendored
 data: every pattern in it was written here -- forward SMIRKS rewritten as retro SMARTS, recursive
 SMARTS rewritten flat -- and it was derived manually (with the help of several AI agents/LLMs)

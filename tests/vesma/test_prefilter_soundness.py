@@ -41,8 +41,9 @@ from vesma import cmol_from_smiles, gmol_from_cmol, gmol_from_smarts
 
 TEMPLATES = external_data_root() / "templates"
 RULE_SETS = (
-    "templates-hartenfeller",
-    "templates-medchem",
+    "templates-tier1-robust",
+    "templates-tier2-standard",
+    "templates-tier3-exotic",
     "templates-protecting-groups",
 )
 

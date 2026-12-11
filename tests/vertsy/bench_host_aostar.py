@@ -244,9 +244,9 @@ STOCK_FILES = {
     # building blocks carry no selenium at all and the n1 stock carries six, so a selenium
     # route has nothing to terminate on without this.
     "selenium": TEMPLATES / "stock-selenium.smi",
-    # Pairs with `templates-phosphorus.csv`, and switchable with it for the same reason:
-    # `P 2` and `P 4` emit a dialkyl phosphite that no general catalogue carries. Diphenyl-
-    # phosphine, which `P 3` wants, is not here because the n1 stock already has it.
+    # Pairs with the `P 2` and `P 4` phosphorus rules in `tier2`/`tier3`, and switchable for the
+    # same reason: `P 2` and `P 4` emit a dialkyl phosphite that no general catalogue carries.
+    # Diphenylphosphine, which `P 3` wants, is not here because the n1 stock already has it.
     "phosphorus": TEMPLATES / "stock-phosphorus.smi",
     # The starting materials DESP's goal-constrained cases specify. Loaded as stock because a
     # molecule cannot end a route the search cannot buy, and the recovery question is whether a
@@ -273,7 +273,6 @@ TEMPLATE_FILES = {
     / "processed"
     / "uspto42k-compat.csv.gz",
     "raw68k": PAROUTES / "raw68k-templates.tsv.gz",
-    "hartenfeller": TEMPLATES / "templates-hartenfeller.csv",
     # raw68k filtered to the templates two independent reaction classifiers agree on: 42,737
     # of 67,557 SMARTS, but 74.6% of `library_occurence`, because what survives curation is
     # what fires often. A build product -- run `make raw68k-curated` first.
@@ -282,28 +281,20 @@ TEMPLATE_FILES = {
     / "raw68k-classified"
     / "processed"
     / "raw68k-agree.tsv.gz",
-    # Selenium bond formation, absent from every vendored collection. Written for a
-    # target 15, a cyclic selenonium salt.
-    "selenium": TEMPLATES / "templates-selenium.csv",
-    # Protecting groups, retro-removal only: each fires where the group is present, so the
-    # branching factor stays low. See the README for why the reverse direction is absent.
+    # Hand-authored retro templates partitioned by synthesis affordability into three tiers plus
+    # an orthogonal protecting-group toggle. Every row keeps its original `template_code` prefix
+    # (`Hartenfeller`, `MC`, `FGI`, `Se`, `P`, `Gly`, `PG`) for provenance, and every rule has a
+    # balanced forward partner in `templates-forward.csv`.
+    "tier1": TEMPLATES / "templates-tier1-robust.csv",
+    "tier2": TEMPLATES / "templates-tier2-standard.csv",
+    "tier3": TEMPLATES / "templates-tier3-exotic.csv",
+    # Protecting groups (orthogonal toggle: omit for PG-free parallel screens, include for medchem).
     "protecting-groups": TEMPLATES / "templates-protecting-groups.csv",
-    # The standard medicinal-chemistry toolkit the vendored collections lack: SNAr with O
-    # and S nucleophiles, nitro reduction, Sandmeyer and Balz-Schiemann, carbonyl reduction,
-    # Buchwald C-O, azole N-arylation, and pyrimidine ring formation.
-    "medchem": TEMPLATES / "templates-medchem.csv",
-    # Anomeric carbon-carbon bond formation. Kept out of the medchem set on purpose: it is
-    # reliable carbohydrate chemistry rather than general-purpose, it needs an anomeric leaving
-    # group and neighbouring-group participation to be stereocontrolled, and written loosely it
-    # would fire on any alpha-alkoxy centre a drug-like molecule happens to contain.
-    "carbohydrate": TEMPLATES / "templates-carbohydrate.csv",
-    # P-C bond formation and phosphonate ester hydrolysis. Separate for the reason the selenium
-    # set is: the reagents are not in a general catalogue -- dialkyl phosphites and
-    # chlorodiphenylphosphine are absent from both the Enamine blocks and the PaRoutes stock --
-    # so these rules terminate only where their own stock is loaded too. Phosphonate drugs are
-    # real medicinal chemistry (tenofovir, alendronate), but triarylphosphine synthesis is
-    # ligand chemistry, and one file covering both belongs outside the always-on set.
-    "phosphorus": TEMPLATES / "templates-phosphorus.csv",
+}
+RULE_SET_PRESETS: dict[str, tuple[str, ...]] = {
+    "parallel": ("tier1",),
+    "medchem": ("tier1", "tier2", "protecting-groups"),
+    "full": ("tier1", "tier2", "tier3", "protecting-groups"),
 }
 # `cpu` is vesma end to end on the host: its matcher, its molecules, its keys, no device. It is the
 # reference arm rather than a slow one, and the only arm the forward probe runs in full.
@@ -1054,9 +1045,12 @@ def read_templates(path: Path) -> tuple[str, ...]:
 
 
 def parse_inputs(
-    value: str, registry: Mapping[str, Path], variable: str
+    value: str,
+    registry: Mapping[str, Path],
+    variable: str,
+    presets: Mapping[str, tuple[str, ...]] = {},
 ) -> tuple[tuple[str, Path], ...]:
-    """A comma-separated list of registry names or paths, resolved in the order given.
+    """A comma-separated list of registry names, presets, or paths, resolved in the order given.
 
     Names and paths are interchangeable so a shipped rule set and a one-off file can sit side by
     side in the same list. Order is meaningful for templates -- it decides which source wins a
@@ -1072,6 +1066,11 @@ def parse_inputs(
         if not entry:
             continue
 
+        if entry in presets:
+            for member in presets[entry]:
+                resolved.append((member, registry[member]))
+            continue
+
         if entry in registry:
             resolved.append((entry, registry[entry]))
             continue
@@ -1079,8 +1078,9 @@ def parse_inputs(
         path = Path(entry).expanduser()
 
         if not path.exists():
+            known = (*registry, *presets)
             raise ValueError(
-                f"{variable} entry {entry!r} is neither one of {tuple(registry)} "
+                f"{variable} entry {entry!r} is neither one of {known} "
                 f"nor an existing path"
             )
 
@@ -1089,7 +1089,7 @@ def parse_inputs(
     if not resolved:
         raise ValueError(f"{variable} is empty")
 
-    return tuple(resolved)
+    return tuple(dict.fromkeys(resolved))
 
 
 def read_extra_templates(path: Path) -> tuple[str, ...]:
@@ -5285,6 +5285,7 @@ def test_bench_host_aostar(benchmark: Any) -> None:
         env_text("AOSTAR_HOST_RULE_SET", "raw68k"),
         TEMPLATE_FILES,
         "AOSTAR_HOST_RULE_SET",
+        presets=RULE_SET_PRESETS,
     )
     # `common-reagents` is in the default because the rule set now depends on it. Forty-six
     # retro rows name the reagent that supplies what they leave implicit -- NCS for a
