@@ -264,6 +264,9 @@ MC 109f,[c:1]1(-[Br:7]):[c:2]:[c:3]:[n;H0:4]:[c:5]:[c:6]:1>>([c:1]1(=[O]):[c:2]:
 MC 110,[#6:3]-[C:2](-[S;D2:4]-[CH3:6])=[N;H0;D2:1]-[#6:5]>>([#6:3]-[C:2](=[S:4])-[NH1:1]-[#6:5]).([CH3:6]I),Methyl imidothioate by S-methylation of a secondary thioamide (MeI)
 MC 111a,[c:4]1(-[NH2;D1:6]):[c:5](-[#6:7]):[n;H0;D2:1]:[c:2](-[#6:8]):[n;H0;D3:3](-[#6:9]):1>>([#6:8]-[C:2](-[S][CH3])=[N;H0;D2:3]-[#6:9]).([NH2;D1:1]-[CH1:5](-[#6:7])-[C:4]#[N:6]),5-aminoimidazole from a methyl imidothioate and a substituted alpha-aminonitrile
 MC 111b,[c:4]1(-[NH2;D1:6]):[cH1:5]:[n;H0;D2:1]:[c:2](-[#6:8]):[n;H0;D3:3](-[#6:9]):1>>([#6:8]-[C:2](-[S][CH3])=[N;H0;D2:3]-[#6:9]).([NH2;D1:1]-[CH2:5]-[C:4]#[N:6]),5-aminoimidazole from a methyl imidothioate and aminoacetonitrile
+MC 112a,"[#6:5]-@[C:1]=@[C:2]-@[#6:3]-@[#6,#7,#8:4]>>([#6:5]-[C:1]=O.[C:2](-[Cl])-[#6:3]-[*:4]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Intramolecular Wittig olefination closing a five-membered or larger ring (Cl)
+MC 112b,"[#6:5]-@[C:1]=@[C:2]-@[#6:3]-@[#6,#7,#8:4]>>([#6:5]-[C:1]=O.[C:2](-[Br])-[#6:3]-[*:4]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Intramolecular Wittig olefination closing a five-membered or larger ring (Br)
+MC 112c,"[#6:5]-@[C:1]=@[C:2]-@[#6:3]-@[#6,#7,#8:4]>>([#6:5]-[C:1]=O.[C:2](-[I])-[#6:3]-[*:4]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Intramolecular Wittig olefination closing a five-membered or larger ring (I)
 P 1,[#6:5]-[P;D4:1](=[O:2])(-[OH:3])-[OH:4]>>([#6:5]-[P:1](=[O:2])(-[O:3]CC)-[O:4]CC).(O).(O),Phosphonic acid from its diethyl ester (hydrolysis)
 P 2a,[c:1]-[P;D4:2](=[O:3])(-[O:4])-[O:5]>>([c:1]-[Cl]).([P:2](=[O:3])(-[O:4])-[O:5]),"Aryl phosphonate (Hirao coupling, Cl)"
 P 2b,[c:1]-[P;D4:2](=[O:3])(-[O:4])-[O:5]>>([c:1]-[Br]).([P:2](=[O:3])(-[O:4])-[O:5]),"Aryl phosphonate (Hirao coupling, Br)"

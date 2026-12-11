@@ -1975,3 +1975,25 @@ def test_sn2_templates_refuse_tertiary_and_aryl_electrophiles() -> None:
     assert precursors("MC 47a", "CC(C)C#N")
     assert precursors("MC 74a", "CC(C)N=[N+]=[N-]")
     assert precursors("MC 101a", "O=C1CCCN1c1ccccc1")
+
+
+def test_intramolecular_wittig_closes_five_and_larger_rings_and_spares_enol_ethers() -> (
+    None
+):
+    """MC 112a-c disconnect five-membered and larger cycloalkenes to a single halo-carbonyl + PPh3."""
+    from rdkit import Chem
+
+    for code, hal in (("MC 112a", "Cl"), ("MC 112b", "Br"), ("MC 112c", "I")):
+        outs = {
+            without_maps(part)
+            for one in precursors(code, "C1=CCCCC1")
+            for part in one.split(" + ")
+        }
+        assert Chem.CanonSmiles(f"O=CCCCCC{hal}") in outs, (code, outs)
+        assert Chem.CanonSmiles("c1ccc(P(c2ccccc2)c2ccccc2)cc1") in outs, (code, outs)
+        assert precursors(code, "C1=CCCC1"), f"{code} should open cyclopentene"
+        assert precursors(code, "COC(=O)c1ccc2c(c1)C=CC(=CCl)CO2")
+        # Strained 3-/4-membered rings and enol ethers are excluded.
+        assert not precursors(code, "C1=CCC1")
+        assert not precursors(code, "C1=CC1")
+        assert not precursors(code, "C1=COCC1")
