@@ -17,11 +17,12 @@ from vesma.metal_circularfp import (
     compute_circular_fingerprints_metal,
     metal_circularfp_available,
 )
-from vesma.metal_reaction_matcher import metal_stack_mols
 from vesma.metal_retro import (
     REJECTION_NONE,
+    MetalMoleculeBatch,
     metal_perceive_batch,
-    metal_wl_hash,
+    metal_short_ring_wl_key,
+    metal_stack_mols,
     pack_mol_seeds,
 )
 
@@ -68,14 +69,13 @@ def test_metal_perceive_batch_matches_cpu_acceptance_wl_and_circfp(
     packed = pack_mol_seeds(seeds)
 
     result = metal_perceive_batch(packed, processing=processing, chunk_size=7)
+    assert isinstance(result.batch, MetalMoleculeBatch)
     ok_mask = result.rejection_reasons == REJECTION_NONE
+    ok_batch = result.batch[ok_mask]
 
-    wl = metal_wl_hash(
-        result.atoms[ok_mask], result.bonds[ok_mask], result.atom_counts[ok_mask]
-    )
-    gpu_keys = list(zip(wl.hash_lo.tolist(), wl.hash_hi.tolist(), strict=True))
+    gpu_keys = metal_short_ring_wl_key(ok_batch)
     gpu_fps = compute_circular_fingerprints_metal(
-        result.atoms[ok_mask], result.bonds[ok_mask], result.atom_counts[ok_mask], cfg
+        ok_batch.atoms, ok_batch.bonds, ok_batch.atom_counts, cfg
     )
 
     gpu_pos = 0

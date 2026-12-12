@@ -72,7 +72,8 @@ def test_adjacency_bitsets_set_the_bit_the_neighbour_index_names() -> None:
     `packbits` setting a bit for any nonzero byte rather than testing its low bit -- which `DOUBLE`
     (2), `TRIPLE` (4) and `DELOCALIZED` (8) would each silently fail.
     """
-    from vesma.metal_reaction_matcher import _BUCKET, _adjacency_rows_from_bonds
+    from vesma.limits import GPU_MATCH_ATOM_CAP as _BUCKET
+    from vesma.metal_retro import _adjacency_rows_from_bonds
 
     bonds = np.zeros((1, _BUCKET * _BUCKET), dtype=np.uint8)
     bonds[0, 0 * _BUCKET + 5] = np.uint8(BondKind.SINGLE)

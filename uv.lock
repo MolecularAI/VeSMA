@@ -1033,9 +1033,9 @@ version = "0.1.1"
 source = { editable = "." }
 dependencies = [
     { name = "immutables" },
+    { name = "jinja2" },
     { name = "joblib" },
     { name = "numpy" },
-    { name = "pandas" },
     { name = "polars" },
     { name = "pyparsing" },
     { name = "tqdm" },
@@ -1049,10 +1049,10 @@ cuda = [
 dev = [
     { name = "black" },
     { name = "ipykernel" },
-    { name = "jinja2" },
     { name = "matplotlib" },
     { name = "nbclient" },
     { name = "nbformat" },
+    { name = "pandas" },
     { name = "psutil" },
     { name = "pyinstrument" },
     { name = "pyperf" },
@@ -1069,10 +1069,10 @@ dev = [
 ]
 paper = [
     { name = "ipykernel" },
-    { name = "jinja2" },
     { name = "matplotlib" },
     { name = "nbclient" },
     { name = "nbformat" },
+    { name = "pandas" },
     { name = "pyyaml" },
 ]
 rdchiral = [
@@ -1089,13 +1089,13 @@ requires-dist = [
     { name = "cupy-cuda12x", marker = "platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'cuda'", specifier = ">=14,<15" },
     { name = "immutables", specifier = ">=0.21" },
     { name = "ipykernel", marker = "extra == 'paper'" },
-    { name = "jinja2", marker = "extra == 'paper'" },
+    { name = "jinja2" },
     { name = "joblib" },
     { name = "matplotlib", marker = "extra == 'paper'", specifier = ">=3.10" },
     { name = "nbclient", marker = "extra == 'paper'" },
     { name = "nbformat", marker = "extra == 'paper'" },
     { name = "numpy", specifier = ">=2.0" },
-    { name = "pandas", specifier = ">=2.0" },
+    { name = "pandas", marker = "extra == 'paper'", specifier = ">=2.0" },
     { name = "polars", specifier = ">=1.0" },
     { name = "psutil", marker = "extra == 'dev'", specifier = ">=5.9" },
     { name = "pyinstrument", marker = "extra == 'dev'", specifier = ">=5.1.2" },

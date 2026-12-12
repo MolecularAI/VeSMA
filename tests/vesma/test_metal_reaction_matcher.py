@@ -559,18 +559,19 @@ def test_chunking_the_keyer_changes_no_token() -> None:
     """
     skip_if_no_metal_toolchain()
     import vesma.metal_reaction_matcher as module
+    import vesma.metal_retro as retro_module
 
     rules, cmols = _rules_and_mols()
     batch, _ = module.MetalReactionMatcher(rules).match(module.metal_stack_mols(cmols))
     assert len(batch) > 3, "too few rows to slice"
 
     whole = module.metal_short_ring_wl_key(batch)
-    original = module._WL_KEY_ROWS_PER_DISPATCH
+    original = retro_module._WL_KEY_ROWS_PER_DISPATCH
     try:
-        module._WL_KEY_ROWS_PER_DISPATCH = 2
+        retro_module._WL_KEY_ROWS_PER_DISPATCH = 2
         sliced = module.metal_short_ring_wl_key(batch)
     finally:
-        module._WL_KEY_ROWS_PER_DISPATCH = original
+        retro_module._WL_KEY_ROWS_PER_DISPATCH = original
 
     assert sliced == whole
     assert len(whole) == len(batch), "one token per row, whatever the slicing"

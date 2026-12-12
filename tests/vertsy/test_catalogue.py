@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from .catalogue import NOTHING, Catalogue, Catalogues, merge, notes_for
+from vertsy.stock import NOTHING, Catalogue, Catalogues, merge, notes_for
 
 CURATED = Catalogue(
     "curated.smi",

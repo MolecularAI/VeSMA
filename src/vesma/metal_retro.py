@@ -50,6 +50,8 @@ from typing import Any
 import numpy as np
 
 from .bonds import QBOND_DEFAULT, BondKind
+from .cmol import CMol
+from .cmol_builder import gmol_from_cmol
 from .configurations import (
     CONFIG_CHARGE_MAX,
     CONFIG_CHARGE_MIN,
@@ -59,7 +61,7 @@ from .configurations import (
 )
 from .gmol import GMol
 from .gmol_atoms import AROMATIC
-from .identity import MolSeed
+from .identity import MolSeed, WlToken
 from .limits import (
     ATOM_MASK_WORD_COUNT,
     GPU_MATCH_ATOM_CAP,
@@ -68,6 +70,7 @@ from .limits import (
     METAL_EDITED_ATOM_CAP,
 )
 from .metal_matcher import (
+    _pack_adjacency_rows,
     _pack_atom_masks,
     _pack_bond_matrix,
     pair_index_array,
@@ -75,7 +78,12 @@ from .metal_matcher import (
 from .metal_runtime import i32_ptr, load_metal_dylib, u8_ptr, u32_ptr
 from .processing import MoleculeProcessing, processing_closure
 from .reaction import ReactionPattern
-from .rejection import RejectionCounts, no_rejections
+from .rejection import (
+    ChemistryRejection,
+    RejectionCounts,
+    RejectionReason,
+    no_rejections,
+)
 
 __all__ = [
     "CONFIG_CHARGE_MAX",
@@ -84,12 +92,16 @@ __all__ = [
     "CONFIG_Z_SPAN",
     "MAX_COMPONENTS_PER_ASSIGNMENT",
     "REJECTION_NONE",
+    "MetalMoleculeBatch",
     "MetalPerceptionResult",
     "MetalRetroConstructor",
     "PackedSeedBatch",
     "ReactionData",
     "configuration_table",
+    "metal_concat_batches",
     "metal_perceive_batch",
+    "metal_short_ring_wl_key",
+    "metal_stack_mols",
     "metal_wl_hash",
     "pack_mol_seeds",
     "probe_configurations",
@@ -399,15 +411,144 @@ class PackedSeedBatch:
         return int(self.atom_counts.shape[0])
 
 
+_WL_KEY_ROWS_PER_DISPATCH = 64 * 1024
+
+
+def _batch_indices(count: int, selector: Any) -> np.ndarray:
+    """Resolve a ``__getitem__`` selector to a 1-D index array (rejecting scalar ints)."""
+    if isinstance(selector, (int, np.integer)):
+        raise TypeError(
+            "molecule batch selection must preserve the batch axis; "
+            "use a slice or one-dimensional index array."
+        )
+    if isinstance(selector, slice):
+        return np.arange(count, dtype=np.int64)[selector]
+    raw = np.asarray(selector)
+    if raw.ndim != 1:
+        raise IndexError("molecule batch selector must be one-dimensional.")
+    if raw.dtype == bool:
+        if len(raw) != count:
+            raise IndexError(f"boolean mask length {len(raw)} != batch count {count}")
+        return np.nonzero(raw)[0].astype(np.int64)
+    if not np.issubdtype(raw.dtype, np.integer):
+        raise TypeError("molecule batch selector must contain booleans or integers.")
+    indices = raw.astype(np.int64, copy=False)
+    if np.any(indices < -count) or np.any(indices >= count):
+        raise IndexError("molecule batch index is out of range.")
+    return np.where(indices < 0, indices + count, indices)
+
+
+def _adjacency_rows_from_bonds(bonds: np.ndarray) -> np.ndarray:
+    """Per-atom adjacency bitsets (N, 64) from packed bond matrices (N, 64*64)."""
+    packed = np.packbits(
+        bonds.reshape(-1, GPU_MATCH_ATOM_CAP, GPU_MATCH_ATOM_CAP),
+        axis=2,
+        bitorder="little",
+    )
+    return packed.view(np.uint64)[:, :, 0]
+
+
+@dataclass(frozen=True)
+class MetalMoleculeBatch:
+    """Packed molecule batch in the layout Metal matcher, retro, WL, and circular-FP kernels consume.
+
+    ``atoms``/``bonds``/``rows`` are ``(N, 64*14)`` / ``(N, 64*64)`` / ``(N, 64)``. ``rows`` is
+    lazy (``None``) for device-built batches and recomputed from ``bonds`` only when matched.
+    Satisfies :class:`vesma.batch.MoleculeBatch` (``__len__`` and ``__getitem__`` projection).
+    """
+
+    atom_counts: np.ndarray
+    atoms: np.ndarray
+    bonds: np.ndarray
+    rows: np.ndarray | None = None
+
+    def __len__(self) -> int:
+        return int(self.atom_counts.shape[0])
+
+    def adjacency_rows(self) -> np.ndarray:
+        return (
+            self.rows
+            if self.rows is not None
+            else _adjacency_rows_from_bonds(self.bonds)
+        )
+
+    def __getitem__(self, selector: Any) -> MetalMoleculeBatch:
+        idx = _batch_indices(len(self), selector)
+        return MetalMoleculeBatch(
+            atom_counts=self.atom_counts[idx],
+            atoms=self.atoms[idx],
+            bonds=self.bonds[idx],
+            rows=None if self.rows is None else self.rows[idx],
+        )
+
+
+def _empty_batch() -> MetalMoleculeBatch:
+    return MetalMoleculeBatch(
+        atom_counts=np.zeros(0, dtype=np.uint32),
+        atoms=np.zeros((0, ATOM_MASK_WORD_COUNT * GPU_MATCH_ATOM_CAP), dtype=np.uint32),
+        bonds=np.zeros((0, GPU_MATCH_ATOM_CAP * GPU_MATCH_ATOM_CAP), dtype=np.uint8),
+        rows=np.zeros((0, GPU_MATCH_ATOM_CAP), dtype=np.uint64),
+    )
+
+
+def metal_stack_mols(mols: Sequence[CMol]) -> MetalMoleculeBatch:
+    """Pack :class:`CMol` objects into a :class:`MetalMoleculeBatch` with bond topology."""
+    gmols = [gmol_from_cmol(mol) for mol in mols]
+    if not gmols:
+        return _empty_batch()
+    oversized = [g.atom_count for g in gmols if g.atom_count > GPU_MATCH_ATOM_CAP]
+    if oversized:
+        raise ChemistryRejection(
+            f"the Metal frontier packs {GPU_MATCH_ATOM_CAP} atoms per molecule and was given "
+            f"{', '.join(str(count) for count in sorted(oversized, reverse=True))}; "
+            "search this molecule on the cpu arm, which has no such cap",
+            reason=RejectionReason.PRECURSOR_CAPACITY_EXCEEDED,
+        )
+    atoms = np.stack([_pack_atom_masks(g, GPU_MATCH_ATOM_CAP) for g in gmols])
+    bonds = np.stack(
+        [
+            _pack_bond_matrix(g, GPU_MATCH_ATOM_CAP, annotate_topology=True)
+            for g in gmols
+        ]
+    )
+    rows = np.stack([_pack_adjacency_rows(g, GPU_MATCH_ATOM_CAP) for g in gmols])
+    counts = np.array([g.atom_count for g in gmols], dtype=np.uint32)
+    return MetalMoleculeBatch(atom_counts=counts, atoms=atoms, bonds=bonds, rows=rows)
+
+
+def metal_concat_batches(batches: Sequence[MetalMoleculeBatch]) -> MetalMoleculeBatch:
+    """Join :class:`MetalMoleculeBatch` parts end to end."""
+    if not batches:
+        return _empty_batch()
+    if len(batches) == 1:
+        return batches[0]
+    return MetalMoleculeBatch(
+        atom_counts=np.concatenate([b.atom_counts for b in batches]),
+        atoms=np.concatenate([b.atoms for b in batches]),
+        bonds=np.concatenate([b.bonds for b in batches]),
+        rows=None,
+    )
+
+
 @dataclass(frozen=True)
 class MetalPerceptionResult:
-    """Output of :func:`metal_perceive_batch`: perceived packed batch plus per-molecule refusals."""
+    """Output of :func:`metal_perceive_batch`: perceived :class:`MetalMoleculeBatch` plus refusals."""
 
-    atoms: np.ndarray  # (N, 64 * 14) uint32
-    bonds: np.ndarray  # (N, 64 * 64) uint8
-    atom_counts: np.ndarray  # (N,) uint32
+    batch: MetalMoleculeBatch
     rejection_reasons: np.ndarray  # (N,) uint32 (REJECTION_NONE when accepted)
     seconds: float
+
+    @property
+    def atoms(self) -> np.ndarray:
+        return self.batch.atoms
+
+    @property
+    def bonds(self) -> np.ndarray:
+        return self.batch.bonds
+
+    @property
+    def atom_counts(self) -> np.ndarray:
+        return self.batch.atom_counts
 
 
 def pack_mol_seeds(seeds: Sequence[MolSeed]) -> PackedSeedBatch:
@@ -476,9 +617,12 @@ def metal_perceive_batch(
     counts = np.ascontiguousarray(batch.atom_counts, dtype=np.uint32)
     if count == 0:
         return MetalPerceptionResult(
-            atoms=out_atoms,
-            bonds=out_bonds,
-            atom_counts=counts,
+            batch=MetalMoleculeBatch(
+                atom_counts=counts,
+                atoms=out_atoms,
+                bonds=out_bonds,
+                rows=None,
+            ),
             rejection_reasons=out_rejections,
             seconds=0.0,
         )
@@ -534,9 +678,12 @@ def metal_perceive_batch(
         total_seconds += float(kernel_seconds.value)
 
     return MetalPerceptionResult(
-        atoms=out_atoms,
-        bonds=out_bonds,
-        atom_counts=counts,
+        batch=MetalMoleculeBatch(
+            atom_counts=counts,
+            atoms=out_atoms,
+            bonds=out_bonds,
+            rows=None,
+        ),
         rejection_reasons=out_rejections,
         seconds=total_seconds,
     )
@@ -632,6 +779,25 @@ def metal_wl_hash(
             f"metal wl_hash failed: {library.vesma_metal_retro_last_error().decode()}"
         )
     return MetalWlHash(hash_lo=lo, hash_hi=hi, seconds=seconds.value)
+
+
+def metal_short_ring_wl_key(batch: MetalMoleculeBatch) -> list[WlToken]:
+    """Short-ring WL identity for any :class:`MetalMoleculeBatch`, computed on device."""
+    rows = len(batch)
+    if rows <= _WL_KEY_ROWS_PER_DISPATCH:
+        keyed = metal_wl_hash(batch.atoms, batch.bonds, batch.atom_counts)
+        return list(zip(keyed.hash_lo.tolist(), keyed.hash_hi.tolist(), strict=True))
+
+    tokens: list[WlToken] = []
+    for start in range(0, rows, _WL_KEY_ROWS_PER_DISPATCH):
+        stop = start + _WL_KEY_ROWS_PER_DISPATCH
+        keyed = metal_wl_hash(
+            batch.atoms[start:stop],
+            batch.bonds[start:stop],
+            batch.atom_counts[start:stop],
+        )
+        tokens.extend(zip(keyed.hash_lo.tolist(), keyed.hash_hi.tolist(), strict=True))
+    return tokens
 
 
 def probe_retro_pipelines() -> dict[str, int]:

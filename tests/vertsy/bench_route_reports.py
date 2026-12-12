@@ -14,6 +14,7 @@ from typing import Any
 
 import pytest
 
+from vertsy.stock import NOTHING, Catalogues, notes_for
 from vesma.keyer import rdkit_smiles_keyer, short_ring_wl_keyer
 
 from .bench_host_aostar import (
@@ -21,7 +22,6 @@ from .bench_host_aostar import (
     open_smiles,
     read_template_rows,
 )
-from .catalogue import NOTHING, Catalogues, notes_for
 from .route_report_data import (
     benchmark_target_archive,
     render_report_markdown,

@@ -24,7 +24,6 @@ import numpy as np
 
 from .adjacency import bond_kind_matrix
 from .cmol import CMol
-from .cmol_builder import gmol_from_cmol
 from .gmol_builder import gmol_from_smarts
 from .limits import ATOM_MASK_WORD_COUNT, GPU_MATCH_ATOM_CAP
 from .matcher import HitArray, Pair, PairArray, concat_hits, empty_hits
@@ -44,15 +43,18 @@ from .metal_pathfp import (
     compute_folded_path_fingerprints_metal,
 )
 from .metal_retro import (
+    MetalMoleculeBatch,
     MetalRetroConstructor,
     RetroStatus,
-    metal_wl_hash,
+    _empty_batch,
+    metal_concat_batches,
+    metal_short_ring_wl_key,
+    metal_stack_mols,
     reaction_data_from_pattern,
 )
 from .pathfp import FoldedFingerprintConfig
 from .predicates import compile_predicate_table
 from .reaction import ReactionPattern
-from .rejection import ChemistryRejection, RejectionReason
 
 __all__ = [
     "MetalFoldedPrefilteredReactionMatcher",
@@ -65,13 +67,6 @@ __all__ = [
     "metal_stack_mols",
 ]
 
-#: This module's names for the two packed-layout dimensions. Aliases rather than restatements:
-#: a disagreement with the shader is a buffer overrun, not a wrong answer.
-#: Rows per WL keying dispatch. One row uploads `14 * 64 * 4` atom bytes plus `64 * 64` bond bytes
-#: plus a count -- 7,684 -- so this slice is ~492 MB in flight, the same order as the retro
-#: constructor's own 512 MB scratch budget and far inside any Apple Silicon working set. The keyer
-#: is independent per molecule, so the slicing changes no token.
-_WL_KEY_ROWS_PER_DISPATCH = 64 * 1024
 #: Pairs per chunk when screening an explicit pair set. One chunk gathers two `(pairs, words)`
 #: arrays of 64-bit words -- 256 bytes a pair at 2,048 bits -- so this caps the temporaries at
 #: ~16 MB apiece however many pairs a layer offers.
@@ -102,6 +97,8 @@ _STATUS_GROUPING_VIOLATIONS = 8
 _RETRO_ASSIGNMENTS_PER_DISPATCH = max(
     1, (512 * 1024 * 1024) // _SCRATCH_BYTES_PER_ASSIGNMENT
 )
+
+
 # Swept, and it sets the smallest workload that runs at full speed rather than the speed of a
 # large one: a call that fills one dispatch is the cheapest per precursor, so at 993/3971/15888
 # assignments a dispatch the per-precursor minimum sat at >100, ~5-25 and 25 molecules on a corpus
@@ -112,134 +109,6 @@ _RETRO_ASSIGNMENTS_PER_DISPATCH = max(
 # memory the host results use. Left where it is because the measured gain was 4.40 -> 4.21
 # us/precursor at 100 molecules, against 1.72x at full corpus size for delivering the precursors
 # in pieces (`match_batches`), which is where the throughput actually was.
-WlToken = tuple[int, int]
-
-
-def _batch_indices(count: int, selector: Any) -> np.ndarray:
-    """Resolve a `__getitem__` selector to a 1-D index array (mirrors
-    `cuda_matcher.batch_indices`): reject scalar ints so the batch axis is kept."""
-    if isinstance(selector, (int, np.integer)):
-        raise TypeError(
-            "molecule batch selection must preserve the batch axis; "
-            "use a slice or one-dimensional index array."
-        )
-    if isinstance(selector, slice):
-        return np.arange(count, dtype=np.int64)[selector]
-    raw = np.asarray(selector)
-    if raw.ndim != 1:
-        raise IndexError("molecule batch selector must be one-dimensional.")
-    if raw.dtype == bool:
-        if len(raw) != count:
-            raise IndexError(f"boolean mask length {len(raw)} != batch count {count}")
-        return np.nonzero(raw)[0].astype(np.int64)
-    if not np.issubdtype(raw.dtype, np.integer):
-        raise TypeError("molecule batch selector must contain booleans or integers.")
-    indices = raw.astype(np.int64, copy=False)
-    if np.any(indices < -count) or np.any(indices >= count):
-        raise IndexError("molecule batch index is out of range.")
-    return np.where(indices < 0, indices + count, indices)
-
-
-def _adjacency_rows_from_bonds(bonds: np.ndarray) -> np.ndarray:
-    """Per-atom adjacency bitsets (N, 64) from packed bond matrices (N, 64*64).
-
-    `packbits` straight on the bond bytes, which allocates nothing but the result. Setting bit `j`
-    of a word *is* what packing a row into bytes does, so saying it as a multiply by `1 << j`
-    followed by a reduction asks numpy to materialise an `(N, 64, 64)` array of **uint64** to hold
-    products it only wants in order to collapse them -- 1.6 GB at fifty thousand molecules, to
-    produce 25 MB. Bit-identical and some 13 to 27 times faster from N = 10k to 200k, the gap
-    widening with N because the old shape was bandwidth-bound on its own temporary.
-
-    No `!= 0` either, which would cost an `(N, 64, 64)` bool. `packbits` sets a bit for any nonzero
-    byte rather than testing the low bit -- checked over all 256 values -- and a bond byte is a
-    union of `BondKind` flags (1, 2, 4, 8), so "present" and "nonzero" are the same question.
-
-    `bitorder="little"` is the one load-bearing argument: bit `j` must mean atom `j`, and the
-    default big-endian order reverses each group of eight, which permutes a molecule's neighbours
-    while keeping the bit count right.
-
-    **Slice before calling this.** The cost is linear in the batch, `__getitem__` carries `rows`
-    forward as `None`, and a caller that needs adjacency for some precursors should gather them
-    first rather than pay for the layer and discard most of it.
-    """
-    packed = np.packbits(bonds.reshape(-1, _BUCKET, _BUCKET), axis=2, bitorder="little")
-    return packed.view(np.uint64)[:, :, 0]
-
-
-@dataclass(frozen=True)
-class MetalMoleculeBatch:
-    r"""A host-side frontier batch of packed molecule arrays (the same `_pack_*` layout
-    the Metal matcher and retro kernel consume).
-
-    `atoms`/`bonds`/`rows` are `(N, 64*14)` / `(N, 64*64)` / `(N, 64)`. `rows` is lazy
-    (`None`) for precursor batches and recomputed from `bonds` only when a (usually
-    small) subset is re-matched, so building the full precursor batch stays cheap.
-    Satisfies the search `MoleculeBatch` protocol (`len`, `__getitem__` with
-    bool/int/slice).
-
-    **Molecules only -- identity is not a field here.** `metal_short_ring_wl_key` keys whatever
-    batch it is handed, on the device, so a frontier, a gather, a `metal_combine` union and a
-    `metal_concat_batches` result are all just batches. That is what lets this arm lift through
-    `keyed_match` exactly as the cpu arm does, and the matcher stay ignorant of identity.
-
-    It was not always so, and the history is worth keeping because two of its conclusions were
-    wrong. A `keys` field used to ride along, filled only by a fused WL pass over the `GpuMol`
-    records `retro_construct` built -- so the keyer raised on anything the device had not built,
-    which made the arm's `key` block **partial**. That is worse than slow: `vertsy.selectivity`
-    keys a frontier gather to name a step's intended product, so no assembly containing a
-    frontier-keying probe could be built at all.
-
-    The first wrong conclusion was the fix. This docstring said the answer was "a packing and an
-    export" -- manufacture an 8 KB interleaved record for a frontier that had no other use for one.
-    CUDA had the shape all along: `wl_hash_molecules` takes parallel arrays and writes *fresh* hash
-    arrays, so it keys any batch, and `tests/vesma/test_cuda_retro.py` keys a host-built batch on
-    device bit-exact against the CPU codec. Metal's kernel now has that signature, and `GpuMol` is
-    gone with the pass that needed it.
-
-    The second was a measurement. An earlier revision claimed host keying cost "37s against 3.6s,
-    a 10x regression paid by every run". Both figures came from `grep -oE "in [0-9]+\.[0-9]+s"`,
-    which matches `1 failed in 3.6s` as readily as a pass -- the fast run was crashing early on
-    this very refusal rather than running fast. Re-measured with the exit status checked: host
-    keying passed in 35s where its absence failed in 3.6s. There was never a 10x regression to
-    weigh. Keying on the device runs the same two-target assemblies at the cost the arm had
-    before any of this, which is the claim worth recording; the absolute seconds are not, because
-    every measurement in this file's history was taken on a host doing other work.
-    """
-
-    atom_counts: np.ndarray
-    atoms: np.ndarray
-    bonds: np.ndarray
-    rows: np.ndarray | None = None
-
-    def __len__(self) -> int:
-        return int(self.atom_counts.shape[0])
-
-    def adjacency_rows(self) -> np.ndarray:
-        return (
-            self.rows
-            if self.rows is not None
-            else _adjacency_rows_from_bonds(self.bonds)
-        )
-
-    def __getitem__(self, selector: Any) -> MetalMoleculeBatch:
-        idx = _batch_indices(len(self), selector)
-        return MetalMoleculeBatch(
-            atom_counts=self.atom_counts[idx],
-            atoms=self.atoms[idx],
-            bonds=self.bonds[idx],
-            rows=None if self.rows is None else self.rows[idx],
-        )
-
-
-def _empty_batch() -> MetalMoleculeBatch:
-    return MetalMoleculeBatch(
-        atom_counts=np.zeros(0, dtype=np.uint32),
-        atoms=np.zeros((0, _ATOM_WORD_COUNT * _BUCKET), dtype=np.uint32),
-        bonds=np.zeros((0, _BUCKET * _BUCKET), dtype=np.uint8),
-        rows=np.zeros((0, _BUCKET), dtype=np.uint64),
-    )
-
-
 @dataclass(frozen=True)
 class MetalReactionDiagnostics:
     component_overflow_assignments: int = 0
@@ -537,82 +406,6 @@ def metal_screen(
         return np.asarray(status[:, 0], dtype=np.int64) > 0
 
     return screen
-
-
-def metal_stack_mols(mols: Sequence[CMol]) -> MetalMoleculeBatch:
-    """Pack CMols into a Metal frontier with exact bond topology.
-
-    Refuses a molecule larger than the bucket rather than letting the pack fail. Every packed
-    structure here is ``_BUCKET`` atom slots wide, so an oversized molecule used to reach
-    ``_pack_atom_masks`` and raise `could not broadcast input array from shape (68,) into shape
-    (64,)` from inside numpy -- a crash that took the whole sweep with it, where an oversized
-    *precursor* has always been refused and counted. `MetalMatcher.match` guards its own inputs;
-    this is the frontier path, which did not.
-
-    The refusal carries ``PRECURSOR_CAPACITY_EXCEEDED``, whose name predates this use: the cause
-    is the same 64-slot capacity, and a caller counting refusals by reason wants them together.
-    """
-    gmols = [gmol_from_cmol(mol) for mol in mols]
-    if not gmols:
-        return _empty_batch()
-    oversized = [g.atom_count for g in gmols if g.atom_count > _BUCKET]
-    if oversized:
-        raise ChemistryRejection(
-            f"the Metal frontier packs {_BUCKET} atoms per molecule and was given "
-            f"{', '.join(str(count) for count in sorted(oversized, reverse=True))}; "
-            "search this molecule on the cpu arm, which has no such cap",
-            reason=RejectionReason.PRECURSOR_CAPACITY_EXCEEDED,
-        )
-    atoms = np.stack([_pack_atom_masks(g, _BUCKET) for g in gmols])
-    bonds = np.stack(
-        [_pack_bond_matrix(g, _BUCKET, annotate_topology=True) for g in gmols]
-    )
-    rows = np.stack([_pack_adjacency_rows(g, _BUCKET) for g in gmols])
-    counts = np.array([g.atom_count for g in gmols], dtype=np.uint32)
-    return MetalMoleculeBatch(atom_counts=counts, atoms=atoms, bonds=bonds, rows=rows)
-
-
-def metal_short_ring_wl_key(batch: MetalMoleculeBatch) -> list[WlToken]:
-    """Short-ring WL identity for any batch this arm can hold, computed on the device.
-
-    The arm's `key` block, and the whole of it: a `Batch -> Sequence[K]` function, the same type
-    the cpu arm's keyer has, so both lift through `keyed_match` and the matcher stays ignorant of
-    identity. Nothing is stored and nothing can be missing -- a frontier, a gather, a `metal_combine`
-    union and a `metal_concat_batches` result are all just batches, and all four key.
-
-    This used to read a `keys` field that `retro_construct`'s fused pass had filled, and so raised
-    on anything the device had not built. That made the block *partial*, which is a worse thing
-    than slow: no assembly containing a frontier-keying probe could be built at all, because
-    `vertsy.selectivity` keys a frontier gather to name a step's intended product.
-
-    Chunked for the same reason it is total. Each dispatch uploads the rows it keys -- 7,684 bytes
-    apiece across atoms, bonds and counts -- and `metal_wl_hash` allocates fresh buffers per call,
-    so an unchunked keyer over a large enough batch would ask for a buffer the device refuses and
-    fail on a batch construction itself handles by chunking. A keyer that raises past some size is
-    partial again, just at a different boundary, so it does not get to be: the kernel is
-    independent per molecule, which makes slicing exact rather than approximate.
-
-    The bound is generous -- this machine caps a single buffer at 8.9 GiB, about 2.3M rows, against
-    the ~17k of the largest batch measured and ~1.3k per real construct dispatch -- so the chunk
-    size is chosen to keep one dispatch's upload well inside the working set rather than to track
-    any limit precisely. Keying is 2.3% of a match either way (0.041 s of 1.837 s over 17,026 rows,
-    of which the kernel is 0.014 s), so there is no throughput reason to prefer a bigger slice.
-    """
-    rows = len(batch)
-    if rows <= _WL_KEY_ROWS_PER_DISPATCH:
-        keyed = metal_wl_hash(batch.atoms, batch.bonds, batch.atom_counts)
-        return list(zip(keyed.hash_lo.tolist(), keyed.hash_hi.tolist(), strict=True))
-
-    tokens: list[WlToken] = []
-    for start in range(0, rows, _WL_KEY_ROWS_PER_DISPATCH):
-        stop = start + _WL_KEY_ROWS_PER_DISPATCH
-        keyed = metal_wl_hash(
-            batch.atoms[start:stop],
-            batch.bonds[start:stop],
-            batch.atom_counts[start:stop],
-        )
-        tokens.extend(zip(keyed.hash_lo.tolist(), keyed.hash_hi.tolist(), strict=True))
-    return tokens
 
 
 class MetalReactionMatcher:
@@ -1050,36 +843,6 @@ class MetalReactionMatcher:
                 total_seconds=perf_counter() - total_started - consumer_s,
             )
             self.last_diagnostics = diagnostics
-
-
-def metal_concat_batches(batches: Sequence[MetalMoleculeBatch]) -> MetalMoleculeBatch:
-    """`concat_mols` for the Metal backend: join precursor batches end to end.
-
-    Public because a search that carries a frontier across passes needs it — the counterpart
-    of `metal_stack_mols`, and the reason AO* can run here without ever holding a molecule
-    on its own.
-
-    Joining nothing gives the empty batch. That is not a courtesy: `matcher.keyed_match_folding`
-    injects this as its `concat` and calls it with no parts when a layer produced no precursors
-    at all -- a frontier whose pairs all screened out, or one the rules do not touch -- so
-    raising here would turn an empty answer into a crashed search. `np.concatenate` refuses an
-    empty sequence, which is exactly the case to take before reaching it.
-    """
-    if not batches:
-        return _empty_batch()
-    if len(batches) == 1:
-        return batches[0]
-    # Three arrays and a dropped `rows` cache, which is the whole of it now. This used to carry
-    # an all-or-nothing `keys` tuple as well, and the awkward part of concatenation was that a
-    # frontier built from CMols had none while precursors did -- so a mixed concat had to drop
-    # every key rather than leave the tuple shorter than the batch. Keys are computed from a
-    # batch rather than stored on one, so a concat is just a concat.
-    return MetalMoleculeBatch(
-        atom_counts=np.concatenate([b.atom_counts for b in batches]),
-        atoms=np.concatenate([b.atoms for b in batches]),
-        bonds=np.concatenate([b.bonds for b in batches]),
-        rows=None,
-    )
 
 
 def _precursor_batch(

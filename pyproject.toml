@@ -32,14 +32,17 @@ classifiers = [
 ]
 dependencies = [
     "immutables>=0.21",
+    "jinja2",
     "joblib",
     "numpy>=2.0",
-    "pandas>=2.0",
     "polars>=1.0",
     "pyparsing>=3.1",
     "tqdm>=4.66",
     "xxhash>=3.4",
 ]
+
+[project.scripts]
+vertsy = "vertsy.cli:main"
 
 [project.optional-dependencies]
 dev = [
@@ -68,8 +71,8 @@ paper = [
     "matplotlib>=3.10",
     "nbclient",
     "nbformat",
+    "pandas>=2.0",
     "pyyaml",
-    "jinja2",  # Report and Pandas rendering
 ]
 rdkit = ["rdkit>=2025.9.1"]
 # rdchiral declares no dependencies at all even though it imports rdkit at module load,

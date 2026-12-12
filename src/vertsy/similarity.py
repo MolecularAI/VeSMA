@@ -55,6 +55,7 @@ from .heuristics import Heuristic
 from .search import MoleculeBatch
 
 __all__ = [
+    "AtomsFromStock",
     "DenseNearestScan",
     "Fingerprint",
     "HostNearestScan",
@@ -411,6 +412,21 @@ def stock_similarity(
         neighbours=neighbours,
         idf=idf,
     )
+
+
+@dataclass(frozen=True)
+class AtomsFromStock:
+    """Extensive stock-distance heuristic: ``|m| * (1 - max_b T(m, b))``."""
+
+    inner: Callable[[MoleculeBatch[Any]], np.ndarray]
+    sizes: Callable[[MoleculeBatch[Any]], np.ndarray]
+
+    def __call__(self, molecules: MoleculeBatch[Any]) -> np.ndarray:
+        estimate = self.inner(molecules)
+        if not len(molecules):
+            return estimate
+        counts = np.asarray(self.sizes(molecules), dtype=np.float32)[: len(estimate)]
+        return (estimate * counts).astype(np.float32)
 
 
 def stock_of(

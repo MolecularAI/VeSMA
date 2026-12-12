@@ -37,9 +37,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Container, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, Generic, Protocol, cast
+from typing import Any, Generic, Protocol
 
 import numpy as np
+
+from vesma.batch import MoleculeBatch, concat_object_batches, object_mol_array
 
 from .core import HitArray, K, M
 from .expansions import Expansions, Reduce
@@ -67,38 +69,6 @@ __all__ = [
 
 
 # --------------------------------------------------------------- frontier container
-
-
-class MoleculeBatch(Protocol[M]):
-    def __len__(self) -> int: ...
-
-    def __getitem__(self, selector: Any) -> MoleculeBatch[M]: ...
-
-
-def object_mol_array(items: Sequence[M]) -> MoleculeBatch[M]:
-    """Default `stack_mols`: pack molecule objects into a 1-D object array.
-
-    Uses explicit element assignment so numpy never tries to nest array-like
-    molecules into a 2-D array. Supports `arr[bool_mask]` / `arr[int_array]`
-    selection, matching the `CudaMoleculeBatch.__getitem__` device gather.
-    """
-    array = np.empty(len(items), dtype=object)
-    for index, item in enumerate(items):
-        array[index] = item
-    return cast(MoleculeBatch[M], array)
-
-
-def concat_object_batches(parts: Sequence[MoleculeBatch[M]]) -> MoleculeBatch[M]:
-    """Default `concat_mols`: join object-array batches end to end.
-
-    The inverse of splitting a batch, and the other half of what a search needs to carry a
-    frontier: `object_mol_array` builds one, `batch[selector]` narrows one, this joins them.
-    A device backend supplies its own (`CudaMoleculeBatch.from_parts`), which is why this is
-    injected rather than a method — an object array cannot grow one.
-    """
-    if not parts:
-        return cast(MoleculeBatch[M], np.empty(0, dtype=object))
-    return cast(MoleculeBatch[M], np.concatenate([cast(Any, part) for part in parts]))
 
 
 def init(

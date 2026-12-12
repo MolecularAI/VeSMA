@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, Generic
@@ -28,8 +28,10 @@ else:
     RdMol = Any
 
 __all__ = [
+    "BatchKeyer",
     "Keyer",
     "aromatic_wl_keyer",
+    "batch_keyer",
     "cmol_canonicalish_smiles",
     "cmol_rdkit_smiles_keyer",
     "cmol_smiles_keyer",
@@ -52,6 +54,9 @@ __all__ = [
 ]
 
 
+type BatchKeyer[B, K] = Callable[[B], Sequence[K]]
+
+
 @dataclass(frozen=True)
 class Keyer(Generic[M, K]):
     """A molecule identity codec from representation ``M`` to key ``K``.
@@ -69,6 +74,15 @@ class Keyer(Generic[M, K]):
 
     def __call__(self, molecule: M) -> K:
         return self.encode(molecule)
+
+
+def batch_keyer(keyer: Keyer[M, K]) -> Callable[[Iterable[M]], list[K]]:
+    """Lift a scalar :class:`Keyer` to a batch keyer matching GPU batch keyers."""
+
+    def encode_batch(molecules: Iterable[M]) -> list[K]:
+        return [keyer.encode(molecule) for molecule in molecules]
+
+    return encode_batch
 
 
 def rdkit_version() -> str:

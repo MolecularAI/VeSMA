@@ -83,17 +83,15 @@ The main VeSMA constructors are:
 
 ## VeSMA-Retrosynthesis demo
 
-This section describes how to run the retrosynthesis search demo and generate a unified route report.
+`vertsy` reads target SMILES from `stdin` (one target per line, ignoring anything after whitespace), runs VeSMA-Retrosynthesis (AO\* with the Paper 2 defaults), and writes a plain Markdown report (`--to-markdown`) and/or AiZynthFinder-compatible `orient="table"` JSON routes (`--to-json`). The Markdown report contains forward synthesis steps, expected pot mixtures, and per-route alternatives considered, with molecules and reactions written as fenced ```` ```smiles ```` blocks so the file is directly readable without Quarto. Install [Quarto](https://quarto.org) and the `rdkit` extra to compile `report.md` into `report.pdf` with vector SVG drawings via `src/vertsy/quarto/smiles.lua`.
 
-Python + Jinja2 produces a single plain Markdown report (`report.md`) containing forward synthesis steps (using paired forward templates where available), expected pot mixtures, and per-route alternatives considered, with molecules and reactions written as fenced ```` ```smiles ```` blocks so the file is directly readable without Quarto. Install [Quarto](https://quarto.org) to compile `report.md` into `report.pdf` (with vector SVG drawings via `src/vertsy/quarto/smiles.lua` and RDKit).
-
-Ensure RDKit and report dependencies are installed:
+Ensure the environment is synced (add `--extra rdkit` for SVG rendering or `--backend rdkit`):
 
 ```bash
-uv sync --extra dev --extra rdkit --extra paper
+uv sync --extra dev --extra rdkit
 ```
 
-Example needs stock. Fetch, for example, Enamine Building Blocks from [ChemDOTS deposition](https://zenodo.org/records/10776787):
+Fetch a building-block catalogue, for example Enamine Building Blocks from the [ChemDOTS deposition](https://zenodo.org/records/10776787):
 
 ```bash
 make tests/data/external/chemdots-stock/processed/chemdots_enamine_bbs_annotated.smi.bz2
@@ -102,8 +100,33 @@ make tests/data/external/chemdots-stock/processed/chemdots_enamine_bbs_annotated
 The first run computes molecular deduplication keys and similarity fingerprints for the full stock, and compiles the templates. Keys, fingerprints, and compiled templates are cached, so subsequent runs reuse computed values. Expect about 20–30 seconds of preprocessing on the first run with Apple Metal (or ~2–3 minutes on multi-core CPU); subsequent cache reading takes just a few seconds.
 
 ```bash
-# Search for the first 10 targets in n1-targets.smi.gz.
-# Output goes to output/benchmarks/aostar/host/<host>__<timestamp>/report.md and report.pdf.
+vertsy \
+  --effort=16x8 \
+  --retro=tests/data/templates/templates-tier1-robust.csv \
+  --retro=tests/data/templates/templates-tier2-standard.csv \
+  --retro=tests/data/templates/templates-protecting-groups.csv \
+  --forward=tests/data/templates/templates-forward.csv \
+  --vetoes=tests/data/templates/templates-vetoes.csv \
+  --vetoes=tests/data/templates/template-tags.csv \
+  --stock=tests/data/external/chemdots-stock/processed/chemdots_enamine_bbs_annotated.smi.bz2 \
+  --stock=tests/data/templates/stock-common-reagents.smi \
+  --to-markdown=report.md \
+  --to-json=routes.json.gz \
+  << 'EOF'
+CC(C)Cc1ccc(C(C)C(=O)O)cc1  ibuprofen
+Cc1ccc(-c2cc(C(F)(F)F)nn2-c2ccc(S(N)(=O)=O)cc2)cc1  celecoxib
+EOF
+
+# Optional: compile report.md to PDF with vector SVG structures (requires Quarto + RDKit)
+QUARTO_PYTHON="$(command -v python)" quarto render report.md \
+  --to typst --output report.pdf --lua-filter src/vertsy/quarto/smiles.lua
+```
+
+Multi-file options (`--retro`, `--forward`, `--vetoes`, `--stock`) can either be repeated as above or joined with your OS path separator (`:` on Unix/macOS, `;` on Windows). Pass `--backend` (`auto`, `metal`, `cuda`, `cpu`, or `rdkit`) to select an execution backend explicitly. `--to-json` writes an AiZynthFinder-compatible `orient="table"` JSON file (auto-compressed for `.gz`/`.bz2`, readable with `pandas.read_json("routes.json.gz", orient="table")`).
+
+To run the full benchmark pipeline instead (writing JSONL records and archives under `output/benchmarks/aostar/host/`):
+
+```bash
 make bench-route-pipeline \
   AOSTAR_HOST_TARGET_LIMIT=10 \
   AOSTAR_HOST_TARGET_OFFSET=0 \
@@ -112,21 +135,11 @@ make bench-route-pipeline \
   AOSTAR_HOST_STOCK=enamine-annotated,common-reagents \
   AOSTAR_HOST_EFFORTS=16x8 \
   AOSTAR_HOST_BACKENDS=metal \
-  AOSTAR_HOST_VETOES=withhold \
-  AOSTAR_HOST_PENALTY_SITES=steps \
-  AOSTAR_HOST_PENALTY_COMPETITORS=none \
+  AOSTAR_HOST_VETOES=forbid \
   AOSTAR_HOST_HEURISTIC=atoms \
   AOSTAR_HOST_ROUTE_CAP=3 \
   BENCH_ROUNDS=1 \
   BENCH_WARMUP_ROUNDS=0
-```
-
-To regenerate the report from an existing run directory without re-searching:
-
-```bash
-make route-report HOST_ROUTE_RUN_DIR=output/benchmarks/aostar/host/<host>__<timestamp>
-# Or Markdown only (without Quarto):
-make route-report-md HOST_ROUTE_RUN_DIR=output/benchmarks/aostar/host/<host>__<timestamp>
 ```
 
 

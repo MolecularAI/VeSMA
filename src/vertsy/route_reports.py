@@ -2,9 +2,7 @@
 
 Produces plain, self-contained Markdown (``.md``) with fenced ``smiles`` blocks so reports are
 directly readable without Quarto or Python execution. Quarto renders the same ``.md`` files to
-Typst PDFs via ``src/vertsy/quarto/smiles.lua`` when invoked from the Makefile.
-
-Rendering uses Jinja2 from the optional ``vesma[paper]`` dependencies.
+Typst PDFs via ``src/vertsy/quarto/smiles.lua``.
 """
 
 from __future__ import annotations
@@ -12,7 +10,7 @@ from __future__ import annotations
 import json
 import math
 from collections import Counter
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import asdict
 from typing import Any
 
@@ -25,16 +23,27 @@ from .route_alternatives import (
     SynthesisStep,
     report_from_json,
 )
-from .routes import Route, forward_steps, leaves
+from .routes import Route, forward_steps, leaves, reaction_depth
+from .stock import StockSlice, catalogues_for_leaves, notes_for
 
 __all__ = [
+    "NAME_COLUMNS",
+    "UNRECOGNIZED",
+    "archive_route",
+    "build_run_archives",
+    "diversity_summary",
     "format_dead_ends_line",
     "format_option_facts",
     "format_unexplored_line",
+    "plan_key",
     "render_alternatives_markdown",
     "render_route_steps",
     "render_run_markdown",
     "render_target_markdown",
+    "route_from_archive",
+    "route_leaves",
+    "rule_display_name",
+    "template_tables",
 ]
 
 
@@ -1281,3 +1290,209 @@ def render_run_markdown(
     context = json.loads(json.dumps({"title": title, "sections": sections}))
     template = jinja_environment().from_string(RUN_REPORT_TEMPLATE)
     return template.render(context).strip() + "\n"
+
+
+#: Column names a template source may use for a human-readable reaction class, best first.
+NAME_COLUMNS = ("classification", "ri_name", "mapped_ri_name")
+
+#: Placeholder label meaning "no class" in AiZynthFinder / USPTO tables.
+UNRECOGNIZED = "0.0 Unrecognized"
+
+
+def archive_route(route: Route[str], smarts: Sequence[str]) -> dict[str, Any]:
+    """Serialize a SMILES-labelled :class:`Route` to a JSON-friendly archive tree."""
+    return {
+        "smiles": route.product,
+        "template_id": route.rule,
+        "template_smarts": smarts[route.rule] if route.rule is not None else None,
+        "precursors": [archive_route(child, smarts) for child in route.precursors],
+    }
+
+
+def route_from_archive(node: Mapping[str, Any]) -> Route[str]:
+    """Reconstruct a :class:`Route` from an archived route dictionary."""
+    return Route(
+        node["smiles"],
+        node["template_id"],
+        tuple(route_from_archive(child) for child in node["precursors"]),
+    )
+
+
+def walk_route(route: Route[str]) -> Iterator[Route[str]]:
+    yield route
+    for child in route.precursors:
+        yield from walk_route(child)
+
+
+def route_leaves(route: Route[str]) -> frozenset[str]:
+    return frozenset(node.product for node in walk_route(route) if node.rule is None)
+
+
+def plan_key(route: Route[str]) -> tuple[str, ...]:
+    """Purchased-reagent-blind intermediate multiset for a sampled route."""
+    return tuple(
+        sorted(node.product for node in walk_route(route) if node.rule is not None)
+    )
+
+
+def diversity_summary(routes: Sequence[Route[str]]) -> dict[str, Any]:
+    """Describe only the supplied route sample; do not extrapolate to the search graph."""
+    if not routes:
+        return {
+            "sampled_routes": 0,
+            "sampled_plans": 0,
+            "sampled_stock_sets": 0,
+            "sampled_first_disconnections": 0,
+            "plan_groups": [],
+            "stock_set_groups": [],
+            "first_disconnection_groups": [],
+            "common_steps": [],
+            "varying_steps": [],
+        }
+    step_sets = [
+        frozenset(
+            (node.product, frozenset(child.product for child in node.precursors))
+            for node in walk_route(route)
+            if node.rule is not None
+        )
+        for route in routes
+    ]
+    common = set.intersection(*(set(steps) for steps in step_sets))
+    all_steps = set.union(*(set(steps) for steps in step_sets))
+
+    def describe(step: tuple[str, frozenset[str]]) -> dict[str, Any]:
+        return {
+            "product": step[0],
+            "precursors": sorted(step[1]),
+            "routes": sum(step in steps for steps in step_sets),
+            "template_ids": sorted(
+                {
+                    node.rule
+                    for route in routes
+                    for node in walk_route(route)
+                    if node.rule is not None
+                    and (
+                        node.product,
+                        frozenset(child.product for child in node.precursors),
+                    )
+                    == step
+                }
+            ),
+        }
+
+    def groups(keys: Sequence[Any]) -> list[dict[str, Any]]:
+        indexed: dict[Any, list[int]] = {}
+        for index, key in enumerate(keys, 1):
+            indexed.setdefault(key, []).append(index)
+        return [
+            {
+                "routes": indices,
+                "key": sorted(key) if isinstance(key, frozenset) else key,
+            }
+            for key, indices in indexed.items()
+        ]
+
+    plan_groups = groups([plan_key(route) for route in routes])
+    stock_groups = groups([route_leaves(route) for route in routes])
+    first_groups = groups(
+        [frozenset(child.product for child in route.precursors) for route in routes]
+    )
+
+    return {
+        "sampled_routes": len(routes),
+        "sampled_plans": len(plan_groups),
+        "sampled_stock_sets": len(stock_groups),
+        "sampled_first_disconnections": len(first_groups),
+        "plan_groups": plan_groups,
+        "stock_set_groups": stock_groups,
+        "first_disconnection_groups": first_groups,
+        "common_steps": [describe(step) for step in sorted(common)],
+        "varying_steps": [describe(step) for step in sorted(all_steps - common)],
+    }
+
+
+def rule_display_name(row: Mapping[str, Any]) -> str | None:
+    """A readable reaction class for one template row mapping, or ``None``."""
+    columns = row.get("columns", {})
+    for column in NAME_COLUMNS:
+        value = columns.get(column)
+        if value and value != UNRECOGNIZED:
+            return value
+    return None
+
+
+def template_tables(
+    rows: Sequence[Mapping[str, Any]],
+) -> tuple[dict[str, str], dict[int, str]]:
+    """Template rows as the two lookups the renderer wants: SMARTS by id, names by id."""
+    smarts = {str(row["rule_id"]): row["retro_template"] for row in rows}
+    names = {
+        int(row["rule_id"]): name
+        for row in rows
+        if (name := rule_display_name(row)) is not None
+    }
+    return smarts, names
+
+
+def sampled_route_depths(routes: Sequence[Route[str]]) -> list[int]:
+    return sorted({reaction_depth(route) for route in routes})
+
+
+def build_run_archives(
+    results: Sequence[Any],
+    *,
+    template_smarts: Mapping[str, str],
+    template_names: Mapping[str, str],
+    template_code_names: Mapping[str, str],
+    templates_label: str,
+    stock_label: str,
+    stock_slices: Sequence[StockSlice[Any]],
+    key_of: Callable[[str], Any],
+) -> tuple[dict[str, Any], ...]:
+    """Assemble concise target archives consumed by :func:`render_run_markdown`."""
+    per_result_leaves = [
+        {
+            leaf: key_of(leaf)
+            for node in result.route_records
+            for leaf in route_leaves(route_from_archive(node))
+        }
+        for result in results
+    ]
+    catalogues = catalogues_for_leaves(
+        stock_slices,
+        {key for leaves in per_result_leaves for key in leaves.values()},
+    )
+    return tuple(
+        {
+            "schema_version": 2,
+            "target_index": index,
+            "input_target": result.target,
+            "searched_target": result.target,
+            "solved": result.solved,
+            "target_status": result.target_status,
+            "target_exploration": result.target_exploration,
+            "backend": result.backend,
+            "width": result.width,
+            "pass_limit": result.pass_limit,
+            "stock": stock_label,
+            "templates": templates_label,
+            "source": "vertsy",
+            "preprocessing": "none",
+            "replay_status": (
+                f"error: {result.error}"
+                if result.error
+                else f"{len(result.route_records)} route(s)"
+            ),
+            "routes": list(result.route_records),
+            "unique_route_count": result.unique_route_count,
+            "unique_route_count_capped": result.unique_route_count_capped,
+            "template_smarts": dict(template_smarts),
+            "template_names": dict(template_names),
+            "template_code_names": dict(template_code_names),
+            "stock_sources": notes_for(catalogues, leaves),
+            "alternatives": result.alternatives,
+        }
+        for index, (result, leaves) in enumerate(
+            zip(results, per_result_leaves), start=1
+        )
+    )

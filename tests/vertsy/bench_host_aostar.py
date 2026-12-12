@@ -181,8 +181,11 @@ from vertsy.similarity import (
     packed_stock,
 )
 from vertsy.stock import (
+    Catalogue,
+    Catalogues,
     PreparedStock,
     intersect_prepared_stocks,
+    merge,
     prepare_rdkit_stock,
     prepare_vesma_stock,
 )
@@ -202,7 +205,6 @@ from vesma.keyer import cmol_rdkit_smiles_keyer, short_ring_wl_keyer
 from vesma.loading import cached_function
 from vesma.rejection import ChemistryRejection
 
-from .catalogue import Catalogue, Catalogues, merge
 from .route_report_data import archive_route, rule_display_name
 
 pytestmark = [

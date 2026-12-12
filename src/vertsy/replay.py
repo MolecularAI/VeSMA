@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import hashlib
 from collections import Counter
 from collections.abc import (
     Callable,
     Collection,
     Container,
     Hashable,
+    Iterator,
     Mapping,
     Sequence,
 )
 from dataclasses import dataclass
 from itertools import product as cartesian
-from typing import Generic, TypeVar, cast
+from typing import Any, Generic, TypeVar, cast
 
 import numpy as np
 
@@ -20,17 +22,24 @@ from vesma.matcher import Pair, compact_precursor_index
 from .core import HitArray, K, M
 from .expansions import Expansions
 from .interner import SidArray
-from .routes import Route
+from .metrics import GraphState
+from .route_selection import disconnections
+from .routes import Route, SidRoute
 from .search import Match, MoleculeBatch, one_per_sid
 
 L = TypeVar("L", bound=Hashable)
 
 __all__ = [
     "ReplayMismatch",
+    "alternative_names",
+    "molecule_name",
+    "paired_nodes",
     "precursor_replay_search",
     "replay_search",
-    "template_replay_routes",
+    "replayed_names",
     "route_precursor_sets",
+    "step_precursor_names",
+    "template_replay_routes",
 ]
 
 
@@ -483,3 +492,72 @@ def precursor_replay_search(
             ignored=ignored,
         )
     return expansions
+
+
+def replayed_names(
+    routes: Sequence[Route[Any]], key_of: Callable[[str], Any]
+) -> dict[Any, str]:
+    """Map search keys to SMILES for every node reproduced by replay."""
+    names: dict[Any, str] = {}
+    pending = list(routes)
+    while pending:
+        node = pending.pop()
+        if isinstance(node.product, str):
+            try:
+                names[key_of(node.product)] = node.product
+            except Exception:
+                pass
+        pending.extend(node.precursors)
+    return names
+
+
+def paired_nodes(
+    route: SidRoute,
+    replayed: Route[Any],
+    state: GraphState[Any],
+    key_of: Callable[[str], Any],
+) -> Iterator[tuple[int, str]]:
+    """Yield ``(sid, smiles)`` pairs where the sid route and replayed route agree on key."""
+    if not isinstance(replayed.product, str):
+        return
+    try:
+        if key_of(replayed.product) != state.expansions.decode([route.product])[0]:
+            return
+    except Exception:
+        return
+    yield route.product, replayed.product
+    if len(route.precursors) != len(replayed.precursors):
+        return
+    for child, mirror in zip(route.precursors, replayed.precursors):
+        yield from paired_nodes(child, mirror, state, key_of)
+
+
+def alternative_names(
+    pairs: Sequence[tuple[SidRoute, Route[Any]]],
+    state: GraphState[Any],
+    *,
+    cost: Callable[[int, tuple[int, ...]], float],
+    key_of: Callable[[str], Any],
+    name_precursors: Callable[[str, Sequence[int]], Mapping[Any, str]],
+) -> dict[Any, str]:
+    """Name precursors of alternative disconnections along replayed routes."""
+    names: dict[Any, str] = {}
+    for route, replayed in pairs:
+        for sid, smiles in paired_nodes(route, replayed, state, key_of):
+            rules = [rule for rule, _ in disconnections(state, cost, sid)]
+            names.update(name_precursors(smiles, rules))
+    return names
+
+
+def molecule_name(names: Mapping[Any, str]) -> Callable[[Any], str]:
+    """Name a molecule key by its SMILES where known, else a short digest."""
+
+    def named(key: Any) -> str:
+        if key in names:
+            return names[key]
+        if isinstance(key, str):
+            return key
+        digest = hashlib.blake2b(repr(key).encode(), digest_size=4).hexdigest()
+        return f"#{digest}"
+
+    return named

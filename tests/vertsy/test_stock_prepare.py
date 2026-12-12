@@ -8,17 +8,21 @@ import numpy as np
 import pytest
 
 from tests.vertsy import bench_host_aostar
-from tests.vertsy.catalogue import notes_for
 from vertsy.stock import (
     encode_vesma_stock_cpu,
     encode_vesma_stock_metal,
+    encode_vesma_stock_metal_full,
     intersect_prepared_stocks,
     merge_prepared_stocks,
+    notes_for,
     prepare_rdkit_stock,
     prepare_vesma_stock,
+    vesma_stock_preparer,
 )
+from vesma.batch import ATOM_CAP_REFUSAL, with_overflow_fallback
 from vesma.circularfp import CircularFingerprintConfig
 from vesma.keyer import rdkit_smiles_keyer, short_ring_wl_keyer
+from vesma.limits import GPU_MATCH_ATOM_CAP
 from vesma.metal_circularfp import metal_circularfp_available
 
 MIXED_STOCK_SMILES = (
@@ -51,6 +55,31 @@ def test_vesma_cpu_stock_serial_matches_parallel() -> None:
 
 @pytest.mark.gpu
 @pytest.mark.metal
+def test_vesma_metal_stock_pure_records_overflow_and_matches_cpu_under_cap() -> None:
+    if not metal_circularfp_available():
+        pytest.skip("Metal backend not available")
+    cfg = CircularFingerprintConfig(n_bits=256, radius=2)
+    under_cap = tuple(s for s in MIXED_STOCK_SMILES if s != "C" * 70)
+    cpu_under = encode_vesma_stock_cpu(under_cap, config=cfg, n_jobs=1)
+    metal_under = encode_vesma_stock_metal(under_cap, config=cfg, n_jobs=1)
+
+    assert metal_under.keys == cpu_under.keys
+    assert metal_under.row_count == cpu_under.row_count
+    assert metal_under.refusals == cpu_under.refusals
+    assert metal_under.overflow_indices.size == 0
+    np.testing.assert_array_equal(metal_under.kept_indices, cpu_under.kept_indices)
+    np.testing.assert_array_equal(metal_under.fingerprints, cpu_under.fingerprints)
+
+    # Pure Metal records >64-atom molecules in overflow_indices without running CPU fallback.
+    metal_pure = encode_vesma_stock_metal(MIXED_STOCK_SMILES, config=cfg, n_jobs=1)
+    overflow_pos = MIXED_STOCK_SMILES.index("C" * 70)
+    np.testing.assert_array_equal(metal_pure.overflow_indices, [overflow_pos])
+    assert metal_pure.refusals[ATOM_CAP_REFUSAL] == 1
+    assert len(metal_pure.keys) + metal_pure.refused == metal_pure.row_count
+
+
+@pytest.mark.gpu
+@pytest.mark.metal
 def test_vesma_metal_stock_matches_cpu_including_oversized_fallback_and_refusals() -> (
     None
 ):
@@ -58,13 +87,63 @@ def test_vesma_metal_stock_matches_cpu_including_oversized_fallback_and_refusals
         pytest.skip("Metal backend not available")
     cfg = CircularFingerprintConfig(n_bits=256, radius=2)
     cpu = encode_vesma_stock_cpu(MIXED_STOCK_SMILES, config=cfg, n_jobs=1)
-    metal = encode_vesma_stock_metal(MIXED_STOCK_SMILES, config=cfg, n_jobs=1)
+    metal = encode_vesma_stock_metal_full(MIXED_STOCK_SMILES, config=cfg, n_jobs=1)
 
     assert metal.keys == cpu.keys
     assert metal.row_count == cpu.row_count
     assert metal.refusals == cpu.refusals
+    assert metal.overflow_indices.size == 0
     np.testing.assert_array_equal(metal.kept_indices, cpu.kept_indices)
     np.testing.assert_array_equal(metal.fingerprints, cpu.fingerprints)
+
+
+def test_vesma_stock_preparer_separates_capped_and_uncapped_caches(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    cfg = CircularFingerprintConfig(n_bits=256, radius=2)
+    rows = ("CCO", "C" * 70)
+    calls: list[str] = []
+
+    def capped_encoder(smiles, config, n_jobs):
+        calls.append("capped")
+        kept = encode_vesma_stock_cpu(("CCO",), config=config, n_jobs=1)
+        return kept.__class__(
+            keys=kept.keys,
+            fingerprints=kept.fingerprints,
+            kept_indices=kept.kept_indices,
+            row_count=2,
+            refusals={ATOM_CAP_REFUSAL: 1},
+            overflow_indices=np.asarray([1], dtype=np.int32),
+        )
+
+    def uncapped_encoder(smiles, config, n_jobs):
+        calls.append("uncapped")
+        return encode_vesma_stock_cpu(smiles, config=config, n_jobs=1)
+
+    capped_prep = vesma_stock_preparer(
+        capped_encoder, fingerprint=cfg, atom_cap=GPU_MATCH_ATOM_CAP, n_jobs=1
+    )
+    uncapped_prep = vesma_stock_preparer(
+        uncapped_encoder, fingerprint=cfg, atom_cap=None, n_jobs=1
+    )
+
+    capped_res = capped_prep(rows)
+    uncapped_res = uncapped_prep(rows)
+    assert len(capped_res.keys) == 1
+    assert len(uncapped_res.keys) == 2
+    assert calls == ["capped", "uncapped"]
+    # Second call hits cache for both without colliding.
+    assert capped_prep(rows).keys == capped_res.keys
+    assert uncapped_prep(rows).keys == uncapped_res.keys
+    assert calls == ["capped", "uncapped"]
+
+    # Composing with_overflow_fallback recovers the overflow row via CPU.
+    patched = with_overflow_fallback(capped_encoder, uncapped_encoder)(rows, cfg, 1)
+    assert patched.keys == uncapped_res.keys
+    assert patched.refusals == {}
+    assert patched.overflow_indices.size == 0
+    np.testing.assert_array_equal(patched.kept_indices, [0, 1])
 
 
 def test_intersect_and_merge_prepared_stocks() -> None:
