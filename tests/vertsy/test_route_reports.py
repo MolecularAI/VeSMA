@@ -1,6 +1,10 @@
 import ast
 import inspect
+import io
+import json
+import math
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
@@ -8,7 +12,16 @@ from jinja2.exceptions import SecurityError, UndefinedError
 
 from vertsy.route_reports import render_route_steps
 from vertsy.routes import Route, forward_steps
-from vertsy.smiles_svg import render_smiles_batch, smiles_to_svg
+from vertsy.smiles_svg import (
+    DEFAULT_STYLE,
+    DepictionStyle,
+    compose_reaction_svg,
+    draw_molecule_fragment,
+    path_bounds,
+    render_smiles_batch,
+    smiles_to_svg,
+)
+from vertsy.smiles_svg import main as smiles_svg_main
 
 from . import bench_route_reports
 from .bench_route_reports import write_report
@@ -490,11 +503,48 @@ def test_a_report_without_alternatives_says_nothing_about_them() -> None:
     assert "Alternatives considered" not in md
 
 
+def svg_pt_dimensions(svg_text: str) -> tuple[float, float, float, float]:
+    """Return (width_pt, height_pt, viewbox_w, viewbox_h) from a rendered SVG."""
+    root = ET.fromstring(svg_text)
+    width = root.attrib["width"]
+    height = root.attrib["height"]
+    assert width.endswith("pt")
+    assert height.endswith("pt")
+    _, _, vb_w, vb_h = (float(v) for v in root.attrib["viewBox"].split())
+    return float(width[:-2]), float(height[:-2]), vb_w, vb_h
+
+
+def svg_bond_lengths_pt(svg_text: str) -> list[float]:
+    """Measure straight two-point bond path lengths in physical typographic points."""
+    root = ET.fromstring(svg_text)
+    width_pt, _, vb_w, _ = svg_pt_dimensions(svg_text)
+    pt_per_unit = width_pt / vb_w
+    lengths: list[float] = []
+    for el in root.iter():
+        if not el.tag.endswith("path"):
+            continue
+        cls = el.attrib.get("class", "")
+        if not cls.startswith("bond-"):
+            continue
+        match = re.fullmatch(
+            r"M\s+([-0-9.]+),([-0-9.]+)\s+L\s+([-0-9.]+),([-0-9.]+)",
+            el.attrib.get("d", "").strip(),
+        )
+        if match:
+            x1, y1, x2, y2 = (float(v) for v in match.groups())
+            lengths.append(math.hypot(x2 - x1, y2 - y1) * pt_per_unit)
+    return lengths
+
+
 def test_smiles_svg_renders_molecules_and_reactions(tmp_path: Path) -> None:
     mol_svg = smiles_to_svg("CCO")
     rxn_svg = smiles_to_svg("CC(=O)Cl.CCN>>CCNC(C)=O")
     assert "<svg" in mol_svg
     assert "<svg" in rxn_svg
+    mol_w, mol_h, _, _ = svg_pt_dimensions(mol_svg)
+    rxn_w, rxn_h, _, _ = svg_pt_dimensions(rxn_svg)
+    assert mol_w > 0 and mol_h > 0
+    assert rxn_w > mol_w and rxn_h > 0
 
     mapping = render_smiles_batch(
         ["CCO", "CC(=O)Cl.CCN>>CCNC(C)=O", "CCO"], tmp_path / "svgs", ".smiles-rendered"
@@ -506,3 +556,105 @@ def test_smiles_svg_renders_molecules_and_reactions(tmp_path: Path) -> None:
 
     with pytest.raises(ValueError, match="Invalid SMILES"):
         smiles_to_svg("not-a-valid-smiles")
+
+
+def test_smiles_svg_uses_uniform_bond_scale_across_molecules_and_reactions() -> None:
+    propane_bonds = svg_bond_lengths_pt(smiles_to_svg("CCC"))
+    benzene_bonds = svg_bond_lengths_pt(smiles_to_svg("c1ccccc1"))
+    naphthalene_bonds = svg_bond_lengths_pt(smiles_to_svg("c1ccc2ccccc2c1"))
+    reaction_bonds = svg_bond_lengths_pt(smiles_to_svg("CCC.c1ccccc1>>CCCc1ccccc1"))
+
+    expected = DEFAULT_STYLE.bond_pt
+    assert propane_bonds == pytest.approx([expected, expected], abs=0.1)
+    assert max(benzene_bonds) == pytest.approx(expected, abs=0.1)
+    assert max(naphthalene_bonds) == pytest.approx(expected, abs=0.1)
+    assert max(reaction_bonds) == pytest.approx(expected, abs=0.1)
+
+    larger_style = DepictionStyle(bond_pt=14.4)
+    w_default, h_default, _, _ = svg_pt_dimensions(smiles_to_svg("c1ccccc1"))
+    w_larger, h_larger, _, _ = svg_pt_dimensions(
+        smiles_to_svg("c1ccccc1", style=larger_style)
+    )
+    ratio = larger_style.bond_pt / DEFAULT_STYLE.bond_pt
+    assert w_larger == pytest.approx(w_default * ratio, rel=1e-3)
+    assert h_larger == pytest.approx(h_default * ratio, rel=1e-3)
+
+
+def test_smiles_svg_is_monochrome_and_draws_small_reagents() -> None:
+    svg = smiles_to_svg("CC(=O)Cl.CCN>>CCNC(C)=O")
+    colors = {c.upper() for c in re.findall(r"#[0-9A-Fa-f]{6}", svg)}
+    assert colors <= {"#000000", "#FFFFFF"}
+
+    methane_svg = smiles_to_svg("C")
+    methane_root = ET.fromstring(methane_svg)
+    glyph_paths = [
+        el
+        for el in methane_root.iter()
+        if el.tag.endswith("path") and el.attrib.get("class", "").startswith("atom-")
+    ]
+    assert len(glyph_paths) >= 3  # C, H, and subscript 4
+
+
+def test_smiles_svg_supports_reaction_agents_and_validates_inputs() -> None:
+    rxn_with_agent = smiles_to_svg("CC(=O)Cl.CCN>O>CCNC(C)=O")
+    root = ET.fromstring(rxn_with_agent)
+    assert any(el.tag.endswith("polygon") for el in root.iter())
+    assert sum(1 for el in root.iter() if el.tag.endswith("line")) >= 3
+
+    for bad in ("", "   ", "CC>CCO", ">>CCO", "CC>>", "CC..O>>CCO"):
+        with pytest.raises(ValueError):
+            smiles_to_svg(bad)
+
+
+def test_render_smiles_batch_separates_cache_by_style_and_cli_forwards_bond_pt(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out_dir = tmp_path / "svgs"
+    default_map = render_smiles_batch(["CCO"], out_dir, ".smiles-rendered")
+    larger_map = render_smiles_batch(
+        ["CCO"],
+        out_dir,
+        ".smiles-rendered",
+        style=DepictionStyle(bond_pt=14.4),
+    )
+    assert default_map["CCO"] != larger_map["CCO"]
+
+    stdin = io.StringIO(
+        json.dumps(
+            {
+                "items": ["c1ccccc1"],
+                "out_dir": str(out_dir),
+                "rel_dir": ".smiles-rendered",
+                "bond_pt": 14.4,
+            }
+        )
+    )
+    stdout = io.StringIO()
+    monkeypatch.setattr("sys.stdin", stdin)
+    monkeypatch.setattr("sys.stdout", stdout)
+    smiles_svg_main()
+
+    cli_map = json.loads(stdout.getvalue())
+    cli_svg = (out_dir / Path(cli_map["c1ccccc1"]).name).read_text(encoding="utf-8")
+    assert max(svg_bond_lengths_pt(cli_svg)) == pytest.approx(14.4, abs=0.1)
+
+
+def test_smiles_svg_validates_style_bounds_arcs_and_copies_fragments() -> None:
+    for bad in (0.0, -5.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError, match="bond_pt"):
+            DepictionStyle(bond_pt=bad)
+
+    # Arc bounding covers both start and end extrema so semicircles never clip.
+    arc_box = path_bounds("M 0,0 A 10,10 0 0 1 20,0")
+    assert arc_box is not None
+    assert arc_box[0] <= -10.0 and arc_box[2] >= 30.0
+    assert arc_box[1] <= -10.0 and arc_box[3] >= 10.0
+
+    # Reusing one SvgFragment twice in a reaction must produce independent XML groups.
+    frag = draw_molecule_fragment("CCO")
+    dimer_svg = compose_reaction_svg([frag, frag], [frag])
+    root = ET.fromstring(dimer_svg)
+    groups = [el for el in root if el.tag.endswith("g")]
+    assert len(groups) == 3
+    assert len(list(groups[0])) == len(list(groups[1])) == len(frag.elements)
+    assert list(groups[0])[0] is not list(groups[1])[0]
