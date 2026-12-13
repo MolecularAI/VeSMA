@@ -83,7 +83,7 @@ The main VeSMA constructors are:
 
 ## VeSMA-Retrosynthesis demo
 
-`vertsy` reads target SMILES from `stdin` (one target per line, ignoring anything after whitespace), runs VeSMA-Retrosynthesis (AO\* with the Paper 2 defaults), and writes a plain Markdown report (`--to-markdown`) and/or AiZynthFinder-compatible `orient="table"` JSON routes (`--to-json`). The Markdown report contains forward synthesis steps, expected pot mixtures, and per-route alternatives considered, with molecules and reactions written as fenced ```` ```smiles ```` blocks so the file is directly readable without Quarto. Install [Quarto](https://quarto.org) and the `rdkit` extra to compile `report.md` into `report.pdf` with vector SVG drawings via `src/vertsy/quarto/smiles.lua`.
+`vertsy` reads target SMILES from `stdin` (one target per line, ignoring anything after whitespace), runs VeSMA-Retrosynthesis (AO\* with the Paper 2 defaults), streams tab-separated `SMILES<TAB>Solved` / `SMILES<TAB>Unsolved` lines to `stdout`, and optionally writes a plain Markdown report (`--to-markdown`) and/or AiZynthFinder-compatible `orient="table"` JSON routes (`--to-json`). When neither output file is given, search stops as soon as the first solved route is found (without switching to the anytime repair schedule). The Markdown report contains forward synthesis steps, expected pot mixtures, and per-route alternatives considered, with molecules and reactions written as fenced ```` ```smiles ```` blocks so the file is directly readable without Quarto. Install [Quarto](https://quarto.org) and the `rdkit` extra to compile `report.md` into `report.pdf` with vector SVG drawings via `src/vertsy/quarto/smiles.lua`.
 
 Ensure the environment is synced (add `--extra rdkit` for SVG rendering or `--backend rdkit`):
 
@@ -122,7 +122,7 @@ QUARTO_PYTHON="$(command -v python)" quarto render report.md \
   --to typst --output report.pdf --lua-filter src/vertsy/quarto/smiles.lua
 ```
 
-Multi-file options (`--retro`, `--forward`, `--vetoes`, `--stock`) can either be repeated as above or joined with your OS path separator (`:` on Unix/macOS, `;` on Windows). Pass `--backend` (`auto`, `metal`, `cuda`, `cpu`, or `rdkit`) to select an execution backend explicitly. `--to-json` writes an AiZynthFinder-compatible `orient="table"` JSON file (auto-compressed for `.gz`/`.bz2`, readable with `pandas.read_json("routes.json.gz", orient="table")`).
+Multi-file options (`--retro`, `--forward`, `--vetoes`, `--stock`) can either be repeated as above or joined with your OS path separator (`:` on Unix/macOS, `;` on Windows). Pass `--routes N` to control how many routes per target are included in reports (default `3`), or `--backend` (`auto`, `metal`, `cuda`, `cpu`, or `rdkit`) to select an execution backend explicitly. `--to-json` writes an AiZynthFinder-compatible `orient="table"` JSON file (auto-compressed for `.gz`/`.bz2`, readable with `pandas.read_json("routes.json.gz", orient="table")`).
 
 To run the full benchmark pipeline instead (writing JSONL records and archives under `output/benchmarks/aostar/host/`):
 

@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+import vertsy.cli as cli_mod
 import vertsy.retrosynthesis as retro_mod
 from vertsy.cli import (
     main,
@@ -217,6 +218,7 @@ def test_cli_cpu_end_to_end_markdown_and_aizynth_json(
 
     md_file = tmp_path / "out" / "report.md"
     json_gz = tmp_path / "out" / "routes.json.gz"
+    stdout = io.StringIO()
     stderr = io.StringIO()
     stdin = io.StringIO("CC(=O)NC  N-methylacetamide\nCCCCCCCC  unsolved_alkane\n")
     stock_arg = f"{files['stock1']}{os.pathsep}{files['stock2']}"
@@ -234,9 +236,11 @@ def test_cli_cpu_end_to_end_markdown_and_aizynth_json(
             f"--to-json={json_gz}",
         ],
         stdin=stdin,
+        stdout=stdout,
         stderr=stderr,
     )
     assert code == 0
+    assert stdout.getvalue() == "CC(=O)NC\tSolved\nCCCCCCCC\tUnsolved\n"
     assert md_file.exists()
     assert json_gz.exists()
 
@@ -297,12 +301,15 @@ def test_cli_cpu_end_to_end_markdown_and_aizynth_json(
     assert unsolved_row["precursors_not_in_stock"] == "CCCCCCCC"
     assert unsolved_row["trees"] == []
 
-    # Plain uncompressed .json works without --to-markdown.
-    plain_json = tmp_path / "plain.json"
+    # Plain uncompressed .json works without --to-markdown and honors --routes.
+    plain_json_2 = tmp_path / "plain-2.json"
+    stdout2 = io.StringIO()
     code2 = main(
         [
             "--effort",
             "4x2",
+            "--routes",
+            "2",
             "--backend",
             "cpu",
             "--retro",
@@ -312,26 +319,113 @@ def test_cli_cpu_end_to_end_markdown_and_aizynth_json(
             "--stock",
             str(files["stock2"]),
             "--to-json",
-            str(plain_json),
+            str(plain_json_2),
         ],
         stdin=io.StringIO("CC(=O)NC\n"),
+        stdout=stdout2,
         stderr=io.StringIO(),
     )
     assert code2 == 0
-    df2 = pd.read_json(plain_json, orient="table")
+    assert stdout2.getvalue() == "CC(=O)NC\tSolved\n"
+    df2 = pd.read_json(plain_json_2, orient="table")
     assert bool(df2.iloc[0]["is_solved"]) is True
+    assert int(df2.iloc[0]["number_of_routes"]) == 2
+
+    plain_json_1 = tmp_path / "plain-1.json"
+    code3 = main(
+        [
+            "--effort=4x2",
+            "--routes=1",
+            "--backend=cpu",
+            f"--retro={files['retro1']}",
+            f"--stock={files['stock1']}",
+            f"--stock={files['stock2']}",
+            f"--to-json={plain_json_1}",
+        ],
+        stdin=io.StringIO("CC(=O)NC\n"),
+        stdout=io.StringIO(),
+        stderr=io.StringIO(),
+    )
+    assert code3 == 0
+    df1 = pd.read_json(plain_json_1, orient="table")
+    assert int(df1.iloc[0]["number_of_routes"]) == 1
 
 
-def test_cli_fails_fast_without_output_flag(tmp_path: Path) -> None:
+def test_cli_solve_only_mode_stops_on_first_solution_and_throttles_stdout_flush(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("VESMA_N_JOBS", "1")
     files = write_sample_chemistry(tmp_path)
-    with pytest.raises(ValueError, match="at least one output"):
+
+    seen_calls: list[tuple[int, bool, bool]] = []
+    real_run_target = cli_mod.run_target
+
+    def spy_run_target(*args, **kwargs):
+        seen_calls.append(
+            (
+                kwargs["route_cap"],
+                kwargs["stop_when_solved"],
+                kwargs["include_alternatives"],
+            )
+        )
+        return real_run_target(*args, **kwargs)
+
+    monkeypatch.setattr(cli_mod, "run_target", spy_run_target)
+
+    # Simulate 3 fast targets: t=10.0 (immediate first flush), t=10.2 (buffered), t=11.1 (>=1s flush).
+    ticks = iter([10.0, 10.2, 11.1])
+    monkeypatch.setattr(cli_mod, "monotonic", lambda: next(ticks))
+
+    class CountingStringIO(io.StringIO):
+        def __init__(self) -> None:
+            super().__init__()
+            self.flush_points: list[int] = []
+
+        def flush(self) -> None:
+            self.flush_points.append(self.getvalue().count("\n"))
+            super().flush()
+
+    stdout = CountingStringIO()
+    stderr = io.StringIO()
+    code = main(
+        [
+            "--effort=4x2",
+            "--backend=cpu",
+            f"--retro={files['retro1']}",
+            f"--stock={files['stock1']}",
+            f"--stock={files['stock2']}",
+        ],
+        stdin=io.StringIO("CC(=O)NC\nCCCCCCCC\nCC(=O)NC\n"),
+        stdout=stdout,
+        stderr=stderr,
+    )
+    assert code == 0
+    assert stdout.getvalue() == (
+        "CC(=O)NC\tSolved\nCCCCCCCC\tUnsolved\nCC(=O)NC\tSolved\n"
+    )
+    assert seen_calls == [
+        (0, True, False),
+        (0, True, False),
+        (0, True, False),
+    ]
+    # Target 1 flushed immediately (1 line), target 2 buffered (0.2s < 1s),
+    # target 3 flushed (1.1s >= 1s), plus final flush after loop.
+    assert stdout.flush_points == [1, 3, 3]
+
+
+def test_cli_fails_fast_on_non_positive_routes(tmp_path: Path) -> None:
+    files = write_sample_chemistry(tmp_path)
+    with pytest.raises(ValueError, match="--routes must be positive"):
         main(
             [
                 "--backend=cpu",
+                "--routes=0",
                 f"--retro={files['retro1']}",
                 f"--stock={files['stock1']}",
             ],
             stdin=io.StringIO("CC(=O)NC\n"),
+            stdout=io.StringIO(),
             stderr=io.StringIO(),
         )
 
@@ -344,9 +438,9 @@ def test_cli_fails_fast_on_empty_stdin(tmp_path: Path) -> None:
                 "--backend=cpu",
                 f"--retro={files['retro1']}",
                 f"--stock={files['stock1']}",
-                f"--to-json={tmp_path / 'out.json'}",
             ],
             stdin=io.StringIO("\n   \n"),
+            stdout=io.StringIO(),
             stderr=io.StringIO(),
         )
 
@@ -376,6 +470,7 @@ def test_cli_rdkit_backend_and_veto_refusal(
         )
 
     md_file = tmp_path / "rdkit.md"
+    stdout = io.StringIO()
     stderr = io.StringIO()
     code = main(
         [
@@ -388,9 +483,11 @@ def test_cli_rdkit_backend_and_veto_refusal(
             f"--to-markdown={md_file}",
         ],
         stdin=io.StringIO("CC(=O)NC\n"),
+        stdout=stdout,
         stderr=stderr,
     )
     assert code == 0
+    assert stdout.getvalue() == "CC(=O)NC\tSolved\n"
     assert "# Target 1" in md_file.read_text(encoding="utf-8")
     assert "unimolecular rules only" in stderr.getvalue()
 
@@ -406,6 +503,7 @@ def test_cli_metal_backend_end_to_end(
 
     md_file = tmp_path / "metal.md"
     json_file = tmp_path / "metal.json.gz"
+    stdout = io.StringIO()
     stderr = io.StringIO()
     code = main(
         [
@@ -420,9 +518,11 @@ def test_cli_metal_backend_end_to_end(
             f"--to-json={json_file}",
         ],
         stdin=io.StringIO("CC(=O)NC\n"),
+        stdout=stdout,
         stderr=stderr,
     )
     assert code == 0
+    assert stdout.getvalue() == "CC(=O)NC\tSolved\n"
     md = md_file.read_text(encoding="utf-8")
     assert "# Target 1" in md
     assert "V 1" in md

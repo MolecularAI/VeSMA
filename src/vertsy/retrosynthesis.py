@@ -826,15 +826,22 @@ def run_target(
     width: int = 16,
     passes: int = 8,
     route_cap: int = 3,
+    stop_when_solved: bool = False,
+    include_alternatives: bool = True,
     fold: Fold = bottleneck_fold,
 ) -> TargetResult:
-    """Run Paper 2 anytime AO* search and extract top routes, mixtures, and alternatives."""
+    """Run Paper 2 AO* search and optionally extract top routes, mixtures, and alternatives."""
     expansions: Expansions[Any] = Expansions(NumpyExpansionStore(), DictInterner())
-    price, select = anytime_step(
-        greedy=GREEDY_STEP,
-        relaxed=RELAXED_STEP,
-        select=committed_application_leaves(fill=global_leaves),
-    )
+    base_select = committed_application_leaves(fill=global_leaves)
+    if stop_when_solved:
+        price = constant_step(GREEDY_STEP)
+        select = base_select
+    else:
+        price, select = anytime_step(
+            greedy=GREEDY_STEP,
+            relaxed=RELAXED_STEP,
+            select=base_select,
+        )
     route_base, substrate = paper2_pricing(
         {} if forward is None else forward.yields,
         has_forward=forward is not None,
@@ -865,6 +872,7 @@ def run_target(
             price=price,
             substrate=substrate,
             max_routes=0,
+            stop_when_solved=stop_when_solved,
         )
     except (ChemistryRejection, ValueError) as exc:
         return TargetResult(
@@ -897,6 +905,28 @@ def run_target(
     route_price = (
         substrate(route_base, state.outcomes) if substrate is not None else route_base
     )
+    solved = (
+        minimum_route_depth(
+            target_sid, state, step_cost=partial(application_price, route_price)
+        )
+        is not None
+    )
+    if route_cap <= 0:
+        return TargetResult(
+            backend=backend.name,
+            target=smiles,
+            solved=solved,
+            seconds=elapsed,
+            width=width,
+            pass_limit=passes,
+            route_records=(),
+            unique_route_count=0,
+            unique_route_count_capped=False,
+            alternatives=None,
+            target_status="solved" if solved else "unsolved",
+            target_exploration=None,
+        )
+
     validate = stored_veto_validator(state) if vetoes is not None else None
 
     selected = (
@@ -950,45 +980,46 @@ def run_target(
             readable_routes.append((replayed[0], sel_dict))
             replayed_pairs.append((item.route, replayed[0]))
 
-    names = replayed_names([route for route, _ in readable_routes], backend.key_of)
-    if replay_match is not None:
-        names = (
-            alternative_names(
-                replayed_pairs,
-                state,
-                cost=partial(rule_price, route_price),
-                key_of=backend.key_of,
-                name_precursors=lambda prod, rules: step_precursor_names(
-                    cmol_from_smiles(prod)[0],
-                    rules,
-                    match=replay_match,
-                    stack_mols=object_mol_array,
-                    output_key=output_smiles,
+    alternatives: Mapping[str, Any] | None = None
+    if include_alternatives and selected is not None:
+        names = replayed_names([route for route, _ in readable_routes], backend.key_of)
+        if replay_match is not None:
+            names = (
+                alternative_names(
+                    replayed_pairs,
+                    state,
+                    cost=partial(rule_price, route_price),
+                    key_of=backend.key_of,
+                    name_precursors=lambda prod, rules: step_precursor_names(
+                        cmol_from_smiles(prod)[0],
+                        rules,
+                        match=replay_match,
+                        stack_mols=object_mol_array,
+                        output_key=output_smiles,
+                    ),
+                )
+                | names
+            )
+
+        mixture = (
+            build_step_mixture(
+                forward,
+                key=(
+                    short_ring_wl_keyer.encode
+                    if backend.needs_replay
+                    else cmol_rdkit_smiles_keyer.encode
+                ),
+                render=(
+                    output_smiles
+                    if backend.needs_replay
+                    else cmol_rdkit_smiles_keyer.encode
                 ),
             )
-            | names
+            if forward is not None
+            else None
         )
-
-    mixture = (
-        build_step_mixture(
-            forward,
-            key=(
-                short_ring_wl_keyer.encode
-                if backend.needs_replay
-                else cmol_rdkit_smiles_keyer.encode
-            ),
-            render=(
-                output_smiles
-                if backend.needs_replay
-                else cmol_rdkit_smiles_keyer.encode
-            ),
-        )
-        if forward is not None
-        else None
-    )
-    codes = retro.codes
-    alternatives = (
-        asdict(
+        codes = retro.codes
+        alternatives = asdict(
             route_report(
                 target_sid,
                 state,
@@ -1006,19 +1037,10 @@ def run_target(
                 forward_templates={} if forward is None else forward.templates_by_retro,
                 max_depth=passes,
             )
-        )
-        | {"input_smiles": smiles}
-        if selected is not None
-        else None
-    )
+        ) | {"input_smiles": smiles}
+
     target_status, target_exploration = target_exploration_status(
         target_sid, state, max_depth=passes
-    )
-    solved = (
-        minimum_route_depth(
-            target_sid, state, step_cost=partial(application_price, route_price)
-        )
-        is not None
     )
     return TargetResult(
         backend=backend.name,

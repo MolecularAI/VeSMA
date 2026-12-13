@@ -2,8 +2,10 @@
 
 Thin outer I/O boundary: parses CLI switches and paths, maps ``--backend`` to a typed
 backend builder, reads target SMILES from ``stdin`` (first whitespace-delimited column per
-non-empty line), runs search via :mod:`vertsy.retrosynthesis`, and writes outputs to
-``--to-markdown`` and/or ``--to-json`` (AiZynthFinder ``orient="table"`` format).
+non-empty line), streams ``SMILES\\tSolved`` / ``SMILES\\tUnsolved`` lines to ``stdout``
+(throttled flush), and optionally writes ``--to-markdown`` and/or ``--to-json``
+(AiZynthFinder ``orient="table"`` format). When neither output file is requested, search
+stops as soon as the first solved route is found (no anytime repair schedule).
 """
 
 from __future__ import annotations
@@ -14,6 +16,7 @@ import sys
 from collections.abc import Sequence
 from importlib.resources import files as resource_files
 from pathlib import Path
+from time import monotonic
 from typing import Any, TextIO
 
 from .interop import aizynth_row, aizynth_table_dict, write_aizynth_json
@@ -55,6 +58,7 @@ __all__ = [
 ]
 
 BACKEND_CHOICES = ("auto", "metal", "cuda", "cpu", "rdkit")
+STDOUT_FLUSH_INTERVAL_SECONDS = 1.0
 
 
 def smiles_lua_filter() -> Path:
@@ -246,6 +250,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Search effort as width x passes (e.g. '16x8'; default: 16x8).",
     )
     parser.add_argument(
+        "--routes",
+        type=int,
+        default=3,
+        metavar="N",
+        help="Maximum number of routes per target to include in reports (default: 3).",
+    )
+    parser.add_argument(
         "--backend",
         choices=BACKEND_CHOICES,
         default="auto",
@@ -271,21 +282,22 @@ def main(
     argv: Sequence[str] | None = None,
     *,
     stdin: TextIO | None = None,
+    stdout: TextIO | None = None,
     stderr: TextIO | None = None,
 ) -> int:
     in_stream = sys.stdin if stdin is None else stdin
+    out_stream = sys.stdout if stdout is None else stdout
     err_stream = sys.stderr if stderr is None else stderr
 
     def log(message: str) -> None:
         print(message, file=err_stream, flush=True)
 
     args = build_parser().parse_args(argv)
-    if not args.to_markdown and not args.to_json:
-        raise ValueError(
-            "at least one output is required: pass --to-markdown and/or --to-json."
-        )
+    if args.routes <= 0:
+        raise ValueError(f"--routes must be positive, got {args.routes!r}.")
 
     width, passes = parse_effort(args.effort)
+    want_reports = bool(args.to_markdown or args.to_json)
 
     retro_paths = parse_path_list(args.retro, flag="--retro", required=True)
     stock_paths = parse_path_list(args.stock, flag="--stock", required=True)
@@ -325,6 +337,7 @@ def main(
             f"targets={len(targets)}"
         )
         results: list[TargetResult] = []
+        last_flush = float("-inf")
         for index, smiles in enumerate(targets, start=1):
             result = run_target(
                 backend,
@@ -334,18 +347,32 @@ def main(
                 vetoes=vetoes,
                 width=width,
                 passes=passes,
+                route_cap=args.routes if want_reports else 0,
+                stop_when_solved=not want_reports,
+                include_alternatives=bool(args.to_markdown),
             )
-            status = (
-                f"solved ({len(result.route_records)} route(s))"
-                if result.solved
-                else (
-                    f"error ({result.error})" if result.error else result.target_status
+            verdict = "Solved" if result.solved else "Unsolved"
+            out_stream.write(f"{smiles}\t{verdict}\n")
+            now = monotonic()
+            if now - last_flush >= STDOUT_FLUSH_INTERVAL_SECONDS:
+                out_stream.flush()
+                last_flush = now
+
+            if result.solved:
+                status = (
+                    f"solved ({len(result.route_records)} route(s))"
+                    if want_reports
+                    else "solved"
                 )
-            )
+            elif result.error:
+                status = f"error ({result.error})"
+            else:
+                status = result.target_status
             log(
                 f"[vertsy] target {index}/{len(targets)}: {status} in {result.seconds:.2f}s"
             )
             results.append(result)
+        out_stream.flush()
 
         if args.to_markdown:
             archives = build_run_archives(
