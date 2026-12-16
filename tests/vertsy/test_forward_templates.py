@@ -318,7 +318,7 @@ def test_the_bench_resolves_the_table_against_a_rule_set_it_compiled() -> None:
 
     assert len(forward.smarts) == len(forward_rows())
     # 100% of the curated retro library is now paired with at least one forward row.
-    assert forward.paired_rules == len(merged.sources) == 496
+    assert forward.paired_rules == len(merged.sources) == 501
     assert all(len(found) >= 1 for found in forward.index.values())
 
 
@@ -350,7 +350,7 @@ def test_the_cpu_arm_runs_every_forward_row_and_the_rdkit_arm_runs_the_unimolecu
     unimolecular = [rule for rule, arity in enumerate(forward.arities) if arity == 1]
     multi = [rule for rule, arity in enumerate(forward.arities) if arity >= 2]
 
-    assert len(unimolecular) == 27 and len(multi) == 294
+    assert len(unimolecular) == 28 and len(multi) == 297
     assert forward.paired_rules == len(merged.sources)
 
 
@@ -365,7 +365,7 @@ def test_the_competitor_channel_has_the_multi_component_rules_to_work_with() -> 
 
     _count, _smarts, sources = load_template_library("tier1", TEMPLATE_FILES["tier1"])
     forward = load_forward_library(sources)
-    assert sum(1 for arity in forward.arities if arity >= 2) == 294
+    assert sum(1 for arity in forward.arities if arity >= 2) == 297
 
     # The probe refuses to be built without a union, because every rule it runs needs one.
     with pytest.raises(TypeError):
@@ -1233,3 +1233,115 @@ def test_a_rule_nobody_paired_falls_to_the_catch_all() -> None:
     median = statistics.median(curated)
     assert YIELD_DEFAULT <= median
     assert base(8) >= cost_of_factor(median)
+
+
+def test_forward_templates_handle_report_atoms_lost_regressions() -> None:
+    """Regression coverage for the five report.md atoms-lost retro/forward mismatches.
+
+    1. ``FWD Cpl 1`` / ``FWD Cpl 1b`` must not crash on substrates carrying tertiary nitrogens and
+       must not falsely acylate secondary amides.
+    2. ``FWD MC 102b`` closes tertiary lactams from secondary amines while sparing lactam NHs.
+    3. ``FWD H 50k`` olefinates ketone carbonyls (like isatin C3=O) while sparing lactam C2=O.
+    4. ``FWD MC 100`` closes 3-membered epoxides from 1,2-halohydrins as well as larger rings.
+    5. ``FWD Cyc 1`` rebuilds the dispiro-oxindole from cyclohexanone + glycine/glycinamide.
+    """
+    by_code = {row["forward_code"]: row["forward_template"] for row in forward_rows()}
+
+    def products_of(code: str, precursors: tuple[str, ...]) -> list[set[str]]:
+        parts = [molecule(one) for one in precursors]
+        pot = cmol_union(parts) if len(parts) > 1 else parts[0]
+        return [
+            {cmol_smiles_keyer.encode(c) for c in outcome.precursors}
+            for outcome in generate_precursors(
+                pot, parse_reaction_smarts(by_code[code])
+            )
+        ]
+
+    dcu = cmol_smiles_keyer.encode(molecule("O=C(NC1CCCCC1)NC1CCCCC1"))
+    # 1. Cpl 1 / Cpl 1b with tertiary amines and spectator secondary amides in the pot
+    dota_prod = cmol_smiles_keyer.encode(
+        molecule(
+            "O=C(O)CN1CCN(CC(=O)O)CCN(CC(=O)NC(CCC(=O)NCc2ccc(CNc3ncccn3)cc2)C(=O)O)"
+            "CCN(CC(=O)O)CC1"
+        )
+    )
+    dota_outs = products_of(
+        "FWD Cpl 1",
+        (
+            "O=C(O)CN1CCN(CC(=O)O)CCN(CC(=O)O)CCN(CC(=O)O)CC1",
+            "NC(CCC(=O)NCc1ccc(CNc2ncccn2)cc1)C(=O)O",
+            "C(=NC1CCCCC1)=NC1CCCCC1",
+        ),
+    )
+    assert any(dota_prod in out and dcu in out for out in dota_outs)
+
+    pip_prod = cmol_smiles_keyer.encode(
+        molecule(
+            "CN(CCCN1CCN(C(=O)CN2CCNCCN(CC(=O)O)CCN(CC(=O)O)CC2)CC1)"
+            "c1ccc2nccc(C(=O)NCC(=O)N3CC(F)(F)CC3C#N)c2c1"
+        )
+    )
+    pip_outs = products_of(
+        "FWD Cpl 1b",
+        (
+            "CN(CCCN1CCNCC1)c1ccc2nccc(C(=O)NCC(=O)N3CC(F)(F)CC3C#N)c2c1",
+            "O=C(O)CN1CCNCCN(CC(=O)O)CCN(CC(=O)O)CC1",
+            "C(=NC1CCCCC1)=NC1CCCCC1",
+        ),
+    )
+    assert any(pip_prod in out and dcu in out for out in pip_outs)
+    # A secondary amide alone must not couple under FWD Cpl 1b.
+    assert not products_of(
+        "FWD Cpl 1b",
+        ("CC(=O)O", "CC(=O)NCC", "C(=NC1CCCCC1)=NC1CCCCC1"),
+    )
+
+    # 2. MC 102b: secondary amine closes tertiary lactam without touching the lactam NH
+    lactam_prod = cmol_smiles_keyer.encode(
+        molecule("O=C1CN2CC(N1)c1c(OC(F)F)cccc1C2=O")
+    )
+    hcl = cmol_smiles_keyer.encode(molecule("Cl"))
+    lactam_outs = products_of("FWD MC 102b", ("O=C1CNCC(c2c(OC(F)F)cccc2C(=O)Cl)N1",))
+    assert len(lactam_outs) == 1
+    assert lactam_prod in lactam_outs[0] and hcl in lactam_outs[0]
+
+    # 3. FWD H 50k: 5-chloroisatin C3 ketone reacts selectively; C2 lactam does not
+    oxindole_prod = cmol_smiles_keyer.encode(
+        molecule("O=C1Nc2cc(Cl)ccc2C1=Cc1cccc(Cl)c1F")
+    )
+    ph3po = cmol_smiles_keyer.encode(molecule("O=P(c1ccccc1)(c1ccccc1)c1ccccc1"))
+    wittig_outs = products_of(
+        "FWD H 50k",
+        (
+            "O=C1Nc2cc(Cl)ccc2C1=O",
+            "Fc1c(Cl)cccc1CCl",
+            "c1ccc(P(c2ccccc2)c2ccccc2)cc1",
+        ),
+    )
+    assert len(wittig_outs) == 1
+    assert (
+        oxindole_prod in wittig_outs[0]
+        and ph3po in wittig_outs[0]
+        and hcl in wittig_outs[0]
+    )
+
+    # 4. FWD MC 100: 1,2-bromohydrin closes to epoxide alongside 4-, 5-, and 6-membered rings
+    epoxide_prod = cmol_smiles_keyer.encode(molecule("OCC(O)C(O)C1CO1"))
+    hbr = cmol_smiles_keyer.encode(molecule("Br"))
+    epox_outs = products_of("FWD MC 100", ("OCC(O)C(O)C(O)CBr",))
+    assert len(epox_outs) == 4
+    assert any(epoxide_prod in out and hbr in out for out in epox_outs)
+
+    # 5. FWD Cyc 1: cyclohexanone + glycine / glycinamide + alkylideneoxindole -> dispiro-oxindole
+    water = cmol_smiles_keyer.encode(molecule("O"))
+    for amine, target in (
+        ("NCC(=O)O", "O=C(O)C1NC2(CCCCC2)C2(C(=O)Nc3cc(Cl)ccc32)C1c1cccc(Cl)c1F"),
+        ("NCC(N)=O", "NC(=O)C1NC2(CCCCC2)C2(C(=O)Nc3cc(Cl)ccc32)C1c1cccc(Cl)c1F"),
+    ):
+        cyc_outs = products_of(
+            "FWD Cyc 1",
+            ("O=C1CCCCC1", amine, "O=C1Nc2cc(Cl)ccc2C1=Cc1cccc(Cl)c1F"),
+        )
+        assert len(cyc_outs) == 1
+        assert cmol_smiles_keyer.encode(molecule(target)) in cyc_outs[0]
+        assert water in cyc_outs[0]

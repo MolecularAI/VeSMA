@@ -101,9 +101,12 @@ Hartenfeller 46c,[c:1]-[C:2]#[C:3]>>([c:1]-[I]).([C:2]#[C:3]),Sonogashira (I)
 Hartenfeller 49a,[c:1]-[n:2]1:[c:3]:[c:4]:[c:5]:[c:6]:1>>([c:1]-[B]([OH])[OH]).([nH:2]1:[c:3]:[c:4]:[c:5]:[c:6]:1).(O).(O=O),N-arylation pyrrole-type
 Hartenfeller 49b,[c:1]-[n:2]1:[n:3]:[c:4]:[c:5]:[c:6]:1>>([c:1]-[B]([OH])[OH]).([nH:2]1:[n:3]:[c:4]:[c:5]:[c:6]:1).(O).(O=O),N-arylation pyrazole-type
 Hartenfeller 49c,[c:1]-[n:2]1:[c:3]:[n:4]:[c:5]:[c:6]:1>>([c:1]-[B]([OH])[OH]).([nH:2]1:[c:3]:[n:4]:[c:5]:[c:6]:1).(O).(O=O),N-arylation imidazole-type
-Hartenfeller 50a,[#6:3]-[C:1]=[C:2]>>([#6:3]-[C:1]=O).([C:2]-[Cl]).(c1ccccc1P(c1ccccc1)c1ccccc1),Wittig (Cl)
-Hartenfeller 50b,[#6:3]-[C:1]=[C:2]>>([#6:3]-[C:1]=O).([C:2]-[Br]).(c1ccccc1P(c1ccccc1)c1ccccc1),Wittig (Br)
-Hartenfeller 50c,[#6:3]-[C:1]=[C:2]>>([#6:3]-[C:1]=O).([C:2]-[I]).(c1ccccc1P(c1ccccc1)c1ccccc1),Wittig (I)
+Hartenfeller 50a,"[#6:3]-[CH1:1]=[CH1,CH2:2]>>([#6:3]-[C:1]=O).([C:2]-[Cl]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Wittig of an aldehyde (Cl)
+Hartenfeller 50b,"[#6:3]-[CH1:1]=[CH1,CH2:2]>>([#6:3]-[C:1]=O).([C:2]-[Br]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Wittig of an aldehyde (Br)
+Hartenfeller 50c,"[#6:3]-[CH1:1]=[CH1,CH2:2]>>([#6:3]-[C:1]=O).([C:2]-[I]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Wittig of an aldehyde (I)
+Hartenfeller 50d,"[#6:3]-[CH0:1](-[#6:4])=[CH1,CH2:2]>>([#6:3]-[C:1](-[#6:4])=O).([C:2]-[Cl]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Wittig of a ketone (Cl)
+Hartenfeller 50e,"[#6:3]-[CH0:1](-[#6:4])=[CH1,CH2:2]>>([#6:3]-[C:1](-[#6:4])=O).([C:2]-[Br]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Wittig of a ketone (Br)
+Hartenfeller 50f,"[#6:3]-[CH0:1](-[#6:4])=[CH1,CH2:2]>>([#6:3]-[C:1](-[#6:4])=O).([C:2]-[I]).(c1ccccc1P(c1ccccc1)c1ccccc1)",Wittig of a ketone (I)
 Hartenfeller 51a,[c:1]-!@[NH1;D2:2]-[CX4:3]>>([c:1]-[Cl]).([N:2]-[CX4:3]),"Buchwald-Hartwig (N-alkyl secondary, Cl)"
 Hartenfeller 51b,[c:1]-!@[NH1;D2:2]-[CX4:3]>>([c:1]-[Br]).([N:2]-[CX4:3]),"Buchwald-Hartwig (N-alkyl secondary, Br)"
 Hartenfeller 51c,[c:1]-!@[NH1;D2:2]-[CX4:3]>>([c:1]-[I]).([N:2]-[CX4:3]),"Buchwald-Hartwig (N-alkyl secondary, I)"

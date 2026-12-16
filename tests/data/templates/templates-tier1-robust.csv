@@ -103,7 +103,8 @@ FGI 3c,[CH2:1](-[CX3:2]=[CX3:3])-[I:4]>>([CH2:1](-[CX3:2]=[CX3:3])-[OH]).([I:4]I
 FGI 4a,[CH1:1](-[CX4:2])(-[CX4:3])-[Cl:4]>>([CH1:1](-[CX4:2])(-[CX4:3])-[OH]).(O=S([Cl:4])Cl),Alkyl halide from a secondary alcohol (Cl)
 FGI 4b,[CH1:1](-[CX4:2])(-[CX4:3])-[Br:4]>>([CH1:1](-[CX4:2])(-[CX4:3])-[OH]).([Br:4]C(Br)(Br)Br).(c1ccc(P(c2ccccc2)c2ccccc2)cc1),Alkyl halide from a secondary alcohol (Br)
 FGI 4c,[CH1:1](-[CX4:2])(-[CX4:3])-[I:4]>>([CH1:1](-[CX4:2])(-[CX4:3])-[OH]).([I:4]I).(c1ccc(P(c2ccccc2)c2ccccc2)cc1),Alkyl halide from a secondary alcohol (I)
-Cpl 1,[C:1](=[O:4])-!@[N:2]-[#6:3]>>([C:1](=[O:4])[OH]).([N:2]-[#6:3]).(C1CCCCC1N=C=NC1CCCCC1),Amide coupling (carboxylic acid + amine)
+Cpl 1,"[#6:5]-[C:1](=[O:4])-!@[NH1;D2:2]-[CX4,c:3]>>([#6:5]-[C:1](=[O:4])[OH]).([NH2;D1:2]-[*:3]).(C1CCCCC1N=C=NC1CCCCC1)",Amide coupling (carboxylic acid + primary amine)
+Cpl 1b,"[#6:5]-[C:1](=[O:4])-!@[NH0;D3:2](-[CX4,c:3])-[CX4,c:6]>>([#6:5]-[C:1](=[O:4])[OH]).([NH1;D2:2](-[*:3])-[*:6]).(C1CCCCC1N=C=NC1CCCCC1)",Amide coupling (carboxylic acid + secondary amine)
 MC 72,[#6:1]-[n;H0:2]1:[n:3]:[n:4]:[c:5](-[#6:6]):[c;H1:7]:1>>([#6:1]-[N;H0;+0:2]=[N;H0;+1:3]=[N;H0;-1:4]).([C:5](-[#6:6])#[C;H1:7]),"1,4-triazole by CuAAC of an organic azide and a terminal alkyne"
 MC 73a,[#6:1]-[O:2]-[S:3](=[O:4])(=[O:5])-[*:6]>>([#6:1]-[OH:2]).([Cl]-[S:3](=[O:4])(=[O:5])-[*:6]),"Sulfonate ester from an alcohol, any sulfonyl group (Ms, Ts, Tf)"
 MC 74a,"[CX4;H1,H2,H3:1]-[N:2]=[N+:3]=[N-:4]>>([CX4:1]-[O]-[S](=[O])(=[O])-[CH3]).([N-;H0:2]=[N+;H0:3]=[N-;H0:4])",Alkyl azide by displacement of a mesylate

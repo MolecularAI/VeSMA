@@ -455,14 +455,27 @@ def test_a_dota_conjugate_reaches_dota_in_one_step() -> None:
 
 
 def test_the_spiro_oxindole_of_target_2_opens_under_the_cycloaddition() -> None:
-    """Nothing else in any rule set can build that ring system."""
+    """Nothing else in any rule set can build that ring system.
+
+    The real 1,2-prototropy azomethine ylide disconnection puts the carbonyl on the spiro-cyclohexane
+    carbon (cyclohexanone) and keeps the alpha-carbonyl on the amine (glycine / glycinamide), matching
+    the Michael polarity of the alkylideneoxindole rather than emitting unactivated cyclohexylamine.
+    """
+    from rdkit import Chem
+
     acid = "O=C(O)C1NC2(CCCCC2)C2(C(=O)Nc3cc(Cl)ccc32)C1c1cccc(Cl)c1F"
 
     got = precursors("Cyc 1", acid)
 
     assert len(got) == 1
-    fragments = next(iter(got)).split(" + ")
-    assert len(fragments) == 3, "a three-component cycloaddition"
+    fragments = {
+        Chem.CanonSmiles(without_maps(p)) for p in next(iter(got)).split(" + ")
+    }
+    assert fragments == {
+        Chem.CanonSmiles("O=C1CCCCC1"),
+        Chem.CanonSmiles("NCC(=O)O"),
+        Chem.CanonSmiles("O=C1Nc2cc(Cl)ccc2C1=Cc1cccc(Cl)c1F"),
+    }
 
 
 def test_the_cycloaddition_does_not_fire_on_any_old_pyrrolidine() -> None:
@@ -1997,3 +2010,35 @@ def test_intramolecular_wittig_closes_five_and_larger_rings_and_spares_enol_ethe
         assert not precursors(code, "C1=CCC1")
         assert not precursors(code, "C1=CC1")
         assert not precursors(code, "C1=COCC1")
+
+
+def test_cpl1_and_wittig_retro_exclude_non_substrate_functional_groups() -> None:
+    """Tightened Cpl 1/1b and Hartenfeller 50a-f exclude ureas, carbamates, imides, and esters."""
+    from rdkit import Chem
+
+    # Cpl 1 / Cpl 1b disconnect true secondary and tertiary amides, not ureas/carbamates/imides.
+    assert precursors("Cpl 1", "CC(=O)Nc1ccccc1")
+    assert precursors("Cpl 1b", "CC(=O)N(C)CC")
+    assert not precursors("Cpl 1", "CCNC(=O)NCC"), "urea"
+    assert not precursors("Cpl 1", "CCOC(=O)NCC"), "carbamate"
+    assert not precursors("Cpl 1", "CC(=O)NC(=O)CC"), "secondary imide"
+    assert not precursors("Cpl 1b", "CC(=O)N(C)C(=O)CC"), "tertiary imide"
+    assert not precursors("Cpl 1", "CC(=O)NS(=O)(=O)C"), "N-acyl sulfonamide"
+    assert not precursors("Cpl 1b", "CC(=O)N(C)S(=O)(=O)C"), "N-acyl sulfonamide"
+
+    # Hartenfeller 50a-c cover aldehydes and 50d-f cover ketones (such as 5-chloroisatin).
+    isatin_alkene = "O=C1Nc2cc(Cl)ccc2C1=Cc1cccc(Cl)c1F"
+    assert not precursors("Hartenfeller 50a", isatin_alkene)
+    ketone_wittig = precursors("Hartenfeller 50d", isatin_alkene)
+    assert len(ketone_wittig) == 1
+    parts = {
+        Chem.CanonSmiles(without_maps(p))
+        for p in next(iter(ketone_wittig)).split(" + ")
+    }
+    assert Chem.CanonSmiles("O=C1Nc2cc(Cl)ccc2C1=O") in parts
+    assert Chem.CanonSmiles("Fc1c(Cl)cccc1CCl") in parts
+
+    # Enol ethers / enamides must not disconnect the heteroatom-bearing carbon to an ester or amide.
+    assert not precursors("Hartenfeller 50a", "CCOC=C")
+    assert not precursors("Hartenfeller 50d", "CCOC(C)=CC")
+    assert not precursors("Hartenfeller 50d", "CCNC(C)=CC")

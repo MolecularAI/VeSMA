@@ -5,17 +5,17 @@ and is verified by `tests/vertsy/test_hand_written_templates.py`,
 
 ## Current Layout: Three Synthesis-Affordability Tiers + Protecting Groups
 
-All 496 hand-authored retro templates are partitioned by **synthesis affordability** (how robust,
+All 501 hand-authored retro templates are partitioned by **synthesis affordability** (how robust,
 walk-up, and automatable the chemistry is) into three retro CSVs plus an orthogonal
 protecting-group toggle, paired with one unified balanced forward table (`templates-forward.csv`):
 
 | File | Rules | Scope & chemical criteria |
 | --- | ---: | --- |
-| `templates-tier1-robust.csv` | 131 | **Walk-up / parallel synthesis**: highest-reliability medicinal-chemistry reactions (consistent with Brown & Boström, *J. Med. Chem.* 2016) — amide, sulfonamide, urea, thiourea, and ester couplings; Suzuki-Miyaura cross-coupling; SNAr; Williamson ether & thioether synthesis; aldehyde/ketone reductive amination; CuAAC click; ester/amide/nitrile hydrolysis; nitro reduction; NaBH4 ketone/aldehyde reduction; simple halogenation/alcohol FGIs. Suitable for fast, PG-free screens of large virtual libraries. |
-| `templates-tier2-standard.csv` | 273 | **Standard bench medchem**: condition- or substrate-sensitive reactions requiring routine optimisation — Buchwald-Hartwig amination, Sonogashira, Heck, Negishi, Stille, Miyaura borylation, Grignard additions, Wittig/HWE olefinations (including intramolecular Wittig `MC 112a-c`), Mitsunobu, LiAlH4/DIBAL reductions, Swern/Dess-Martin/Jones/hypochlorite oxidations, Friedel-Crafts, Sandmeyer, heterocycle condensations, intramolecular ring closures, phosphonates, and onium salts. |
-| `templates-tier3-exotic.csv` | 58 | **Specialist / exotic**: demanding conditions, specialised reagents/stocks, or narrow substrate classes — macrocyclisations (`Mac 1`-`Mac 6`), intramolecular Friedel-Crafts (`MC 91`-`MC 92`), directed ortho-metalation (`MC 97`), Minisci (`MC 28`), Balz-Schiemann (`MC 10`), aryl stannylation (`MC 19`), decarboxylation (`MC 93`, `Hartenfeller 53`), benzylic hydrogenolysis (`MC 89`), spiroketalisation (`Cyc 1`), nitrosation (`MC 81`), Ellman sulfinamide (`MC 63`), organoselenium (`Se 1`-`Se 6`, paired with `stock-selenium.smi`), carbohydrate glycosylations (`Gly 1`, `MC 59`, `FGI 7`), and phosphine/phosphoramidite ligand chemistry (`P 3`, `P 5`). |
+| `templates-tier1-robust.csv` | 132 | **Walk-up / parallel synthesis**: highest-reliability medicinal-chemistry reactions (consistent with Brown & Boström, *J. Med. Chem.* 2016) — amide, sulfonamide, urea, thiourea, and ester couplings; Suzuki-Miyaura cross-coupling; SNAr; Williamson ether & thioether synthesis; aldehyde/ketone reductive amination; CuAAC click; ester/amide/nitrile hydrolysis; nitro reduction; NaBH4 ketone/aldehyde reduction; simple halogenation/alcohol FGIs. Suitable for fast, PG-free screens of large virtual libraries. |
+| `templates-tier2-standard.csv` | 276 | **Standard bench medchem**: condition- or substrate-sensitive reactions requiring routine optimisation — Buchwald-Hartwig amination, Sonogashira, Heck, Negishi, Stille, Miyaura borylation, Grignard additions, Wittig/HWE olefinations (including intramolecular Wittig `MC 112a-c`), Mitsunobu, LiAlH4/DIBAL reductions, Swern/Dess-Martin/Jones/hypochlorite oxidations, Friedel-Crafts, Sandmeyer, heterocycle condensations, intramolecular ring closures, phosphonates, and onium salts. |
+| `templates-tier3-exotic.csv` | 59 | **Specialist / exotic**: demanding conditions, specialised reagents/stocks, or narrow substrate classes — macrocyclisations (`Mac 1`-`Mac 6`), intramolecular Friedel-Crafts (`MC 91`-`MC 92`), directed ortho-metalation (`MC 97`), Minisci (`MC 28`), Balz-Schiemann (`MC 10`), aryl stannylation (`MC 19`), decarboxylation (`MC 93`, `Hartenfeller 53`), benzylic hydrogenolysis (`MC 89`), azomethine ylide cycloaddition (`Cyc 1`, `Cyc 1b`), nitrosation (`MC 81`), Ellman sulfinamide (`MC 63`), organoselenium (`Se 1`-`Se 6`, paired with `stock-selenium.smi`), carbohydrate glycosylations (`Gly 1`, `MC 59`, `FGI 7`), and phosphine/phosphoramidite ligand chemistry (`P 3`, `P 5`). |
 | `templates-protecting-groups.csv` | 34 | **Orthogonal protecting-group toggle**: 17 protect/deprotect pairs (`PG 1`-`PG 19`, `PG *r`). Included by default in `medchem` and `full` presets; omitted in `parallel` for PG-free fast screens. |
-| `templates-forward.csv` | 321 | **Unified balanced forward table** covering **496 / 496 (100%)** of the authored retro templates (27 unimolecular + 294 multi-component, plus 10 destructive degradation rows and 1 competing-reaction row). |
+| `templates-forward.csv` | 325 | **Unified balanced forward table** covering **501 / 501 (100%)** of the authored retro templates (28 unimolecular + 297 multi-component, plus 10 destructive degradation rows and 1 competing-reaction row). |
 
 Every retro row retains its original `template_code` provenance prefix (`Hartenfeller`, `iSCB`,
 `MC`, `FGI`, `Cpl`, `Cyc`, `Mac`, `N`, `S`, `P`, `Se`, `Gly`, `PG`) and AiZynthFinder-compatible
@@ -46,7 +46,7 @@ AOSTAR_HOST_STOCK=enamine,common-reagents,chelators,selenium,phosphorus
    (`deleted_lhs_indices == ()`), and every multi-component retro RHS explicitly groups its
    components `(A).(B)` vs `(A.B)`.
 2. **100% bidirectional forward/retro coverage with zero skips** (`test_forward_templates.py`):
-   every one of the 496 authored retro rules is linked from `templates-forward.csv` via `probes`
+   every one of the 501 authored retro rules is linked from `templates-forward.csv` via `probes`
    (semicolon-separated retro `template_code`s), and every linked `(forward, retro)` pair round-trips on
    concrete example SMILES stored in `templates-forward.csv` (`example_precursors`,
    `example_product`). Forward rows covering multiple reaction shapes store `;`-separated parallel
@@ -693,9 +693,9 @@ scaffold, and nothing in any other rule set can make that ring system.
 Target 2 decomposes completely once `Cpl 1` and `Cyc 1` are present:
 
 1. `Cpl 1` splits it into the PROTAC amine and the spiro-oxindole carboxylic acid.
-2. `Cyc 1` opens the spiro-oxindole into glyoxylic acid, cyclohexylamine and the
-   alkylidene-oxindole.
-3. Hartenfeller `50` Wittig takes the alkylidene-oxindole to 5-chloroisatin and a
+2. `Cyc 1` opens the spiro-oxindole into cyclohexanone, glycine and the
+   alkylidene-oxindole (1,2-prototropy azomethine ylide from a ketone and an alpha-amino carbonyl).
+3. Hartenfeller `50d-f` ketone Wittig takes the alkylidene-oxindole to 5-chloroisatin and a
    2-chloro-6-fluorobenzyl halide, both catalogue items.
 4. The PROTAC amine opens under Sonogashira `46` and reductive amination `30`.
 

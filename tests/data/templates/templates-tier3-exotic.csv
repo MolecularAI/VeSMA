@@ -12,7 +12,8 @@ MC 19c,[c:1]-[Sn:2](-[CH3:3])(-[CH3:4])-[CH3:5]>>([c:1]-[I]).([CH3:3]-[Sn:2](-[C
 MC 28,[n;a:3]:[c;H0:4](:[c:5])-[CH2;D2:1]-[#6:2]>>([n;a:3]:[cH;D2:4]:[c:5]).([OH]-[C](=[O])-[CH2:1]-[#6:2]).(O=O),Minisci alkylation of an azine with a carboxylic acid
 MC 59,[CH3:4]-[O:2]-[C:1]-[O:3]>>([OH:2]-[C:1]-[O:3]).([CH3:4]-O),Methyl glycoside by Fischer glycosidation of the free sugar
 MC 63,[#6:1]-[NH:2]-[S:3](=[O:4])-[C:5](-[CH3:6])(-[CH3:7])-[CH3:8]>>([#6:1]-[NH2;D1:2]).([Cl]-[S:3](=[O:4])-[C:5](-[CH3:6])(-[CH3:7])-[CH3:8]),Ellman tert-butanesulfinamide from a primary amine
-Cyc 1,[C:1]1-[N:2]-[C:5]-[C:4]2(-[C:3]1)-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2>>([C:1]=O).([N:2]-[C:5]).([C:3]=[C:4]2-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2),Azomethine ylide [3+2] onto an alkylideneoxindole (spiro-pyrrolidine oxindole)
+Cyc 1,[CX4:1](-[C:11]=[O:12])1-[NH1;D2:2]-[CX4;H0:5](-[#6:13])(-[#6:14])-[CX4:4]2(-[CX4:3]1)-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2>>([#6:13]-[C:5](-[#6:14])=O).([NH2;D1:2]-[C:1]-[C:11]=[O:12]).([C:3]=[C:4]2-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2),Azomethine ylide [3+2] onto an alkylideneoxindole from a ketone and an alpha-amino carbonyl
+Cyc 1b,[CX4:1](-[C:11]=[O:12])1-[NH1;D2:2]-[CX4;H1:5](-[#6:13])-[CX4:4]2(-[CX4:3]1)-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2>>([#6:13]-[CH1:5]=O).([NH2;D1:2]-[C:1]-[C:11]=[O:12]).([C:3]=[C:4]2-[C:6](=[O:7])-[N:8]-[c:9]:[c:10]2),Azomethine ylide [3+2] onto an alkylideneoxindole from an aldehyde and an alpha-amino carbonyl
 FGI 7a,[CH1:1](-[O:2])(-[C:3])-[Cl:4]>>([CH1:1](-[O:2])(-[C:3])-[OH]).(O=S([Cl:4])Cl),Glycosyl or alpha-alkoxy chloride from the free hemiacetal
 FGI 7b,[CH1:1](-[O:2])(-[C:3])-[Br:4]>>([CH1:1](-[O:2])(-[C:3])-[OH]).([Br:4]C(Br)(Br)Br).(c1ccc(P(c2ccccc2)c2ccccc2)cc1),Glycosyl or alpha-alkoxy bromide from the free hemiacetal
 FGI 7c,[CH1:1](-[O:2])(-[C:3])-[I:4]>>([CH1:1](-[O:2])(-[C:3])-[OH]).([I:4]I).(c1ccc(P(c2ccccc2)c2ccccc2)cc1),Glycosyl or alpha-alkoxy iodide from the free hemiacetal
