@@ -488,6 +488,8 @@ def metal_backend(
         )
 
     matcher = compile_metal(retro.smarts)
+    if log is not None:
+        log(f"[vertsy] loading stock ({len(stock_paths)} file(s))...")
     stock, slices = prepare_stock_slices(
         stock_paths,
         vesma_stock_preparer(
@@ -566,6 +568,8 @@ def cuda_backend(
             frontier_mode="host",
         )
     )
+    if log is not None:
+        log(f"[vertsy] loading stock ({len(stock_paths)} file(s))...")
     stock, slices = prepare_stock_slices(
         stock_paths,
         vesma_stock_preparer(
@@ -614,6 +618,8 @@ def cpu_backend(
 
     matcher = compile_cpu(retro.smarts)
     # CPU encoder keeps Metal uninitialized so multiprocessing fork stays safe.
+    if log is not None:
+        log(f"[vertsy] loading stock ({len(stock_paths)} file(s))...")
     stock, slices = prepare_stock_slices(
         stock_paths,
         vesma_stock_preparer(
@@ -691,6 +697,8 @@ def rdkit_backend(
         [text.split(">>")[0] for text in retro.smarts],
         n_jobs=n_jobs,
     )
+    if log is not None:
+        log(f"[vertsy] loading stock ({len(stock_paths)} file(s))...")
     stock, slices = prepare_stock_slices(
         stock_paths,
         rdkit_stock_preparer(n_bits=PAPER2_FINGERPRINT.n_bits, n_jobs=n_jobs),
@@ -828,6 +836,7 @@ def run_target(
     route_cap: int = 3,
     stop_when_solved: bool = False,
     include_alternatives: bool = True,
+    name_alternatives: bool = True,
     fold: Fold = bottleneck_fold,
 ) -> TargetResult:
     """Run Paper 2 AO* search and optionally extract top routes, mixtures, and alternatives."""
@@ -983,7 +992,7 @@ def run_target(
     alternatives: Mapping[str, Any] | None = None
     if include_alternatives and selected is not None:
         names = replayed_names([route for route, _ in readable_routes], backend.key_of)
-        if replay_match is not None:
+        if replay_match is not None and name_alternatives:
             names = (
                 alternative_names(
                     replayed_pairs,

@@ -32,10 +32,14 @@ from .retrosynthesis import (
     run_target,
 )
 from .route_reports import (
+    AlternativesFormatter,
     build_run_archives,
+    no_alternatives,
     render_run_markdown,
     route_from_archive,
     route_leaves,
+    standard_alternatives,
+    summary_alternatives,
 )
 from .rules import (
     RetroRules,
@@ -47,16 +51,19 @@ from .rules import (
 from .stock import catalogues_for_leaves, notes_for, smiles_rows
 
 __all__ = [
+    "ALTERNATIVES_CHOICES",
     "BACKEND_CHOICES",
     "build_aizynth_table",
     "build_parser",
     "main",
     "parse_effort",
     "parse_path_list",
+    "resolve_alternatives_formatter",
     "resolve_backend_builder",
     "smiles_lua_filter",
 ]
 
+ALTERNATIVES_CHOICES = ("none", "summary", "standard")
 BACKEND_CHOICES = ("auto", "metal", "cuda", "cpu", "rdkit")
 STDOUT_FLUSH_INTERVAL_SECONDS = 1.0
 
@@ -99,6 +106,20 @@ def parse_path_list(
     if required and not paths:
         raise ValueError(f"{flag}: at least one existing file is required.")
     return tuple(dict.fromkeys(paths))
+
+
+def resolve_alternatives_formatter(name: str) -> AlternativesFormatter:
+    """Map the outer ``--alternatives`` CLI string to a typed Markdown formatter."""
+    formatters: dict[str, AlternativesFormatter] = {
+        "none": no_alternatives,
+        "summary": summary_alternatives,
+        "standard": standard_alternatives,
+    }
+    if name not in formatters:
+        raise ValueError(
+            f"--alternatives must be one of {ALTERNATIVES_CHOICES}, got {name!r}."
+        )
+    return formatters[name]
 
 
 def resolve_backend_builder(name: str) -> BackendBuilder:
@@ -257,6 +278,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Maximum number of routes per target to include in reports (default: 3).",
     )
     parser.add_argument(
+        "--alternatives",
+        choices=ALTERNATIVES_CHOICES,
+        default="standard",
+        help=(
+            "Detail level for per-step alternatives in --to-markdown reports: "
+            "'none' (omit alternatives), 'summary' (one-line disconnection counts per step), "
+            "or 'standard' (full per-step breakdown; default: standard)."
+        ),
+    )
+    parser.add_argument(
         "--backend",
         choices=BACKEND_CHOICES,
         default="auto",
@@ -298,6 +329,7 @@ def main(
 
     width, passes = parse_effort(args.effort)
     want_reports = bool(args.to_markdown or args.to_json)
+    alternatives_formatter = resolve_alternatives_formatter(args.alternatives)
 
     retro_paths = parse_path_list(args.retro, flag="--retro", required=True)
     stock_paths = parse_path_list(args.stock, flag="--stock", required=True)
@@ -310,6 +342,7 @@ def main(
             "no target SMILES supplied on stdin (expected one SMILES per line)."
         )
 
+    log("[vertsy] loading templates...")
     retro = load_retro_rules(retro_paths)
     raw_vetoes, extra_tags = (
         load_veto_and_tag_files(veto_paths) if veto_paths else ((), {})
@@ -334,7 +367,7 @@ def main(
         log(
             f"[vertsy] backend={backend.name} effort={width}x{passes} "
             f"retro={len(retro.smarts)} stock={len(backend.stock)} "
-            f"targets={len(targets)}"
+            f"targets={len(targets)} — solving..."
         )
         results: list[TargetResult] = []
         last_flush = float("-inf")
@@ -350,6 +383,7 @@ def main(
                 route_cap=args.routes if want_reports else 0,
                 stop_when_solved=not want_reports,
                 include_alternatives=bool(args.to_markdown),
+                name_alternatives=(args.alternatives == "standard"),
             )
             verdict = "Solved" if result.solved else "Unsolved"
             out_stream.write(f"{smiles}\t{verdict}\n")
@@ -386,7 +420,9 @@ def main(
                 key_of=backend.key_of,
             )
             markdown = render_run_markdown(
-                archives, title="Vertsy retrosynthesis report"
+                archives,
+                title="Vertsy retrosynthesis report",
+                alternatives=alternatives_formatter,
             )
             md_path = Path(args.to_markdown).expanduser()
             md_path.parent.mkdir(parents=True, exist_ok=True)

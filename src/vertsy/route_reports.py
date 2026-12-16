@@ -27,6 +27,7 @@ from .routes import Route, forward_steps, leaves, reaction_depth
 from .stock import StockSlice, catalogues_for_leaves, notes_for
 
 __all__ = [
+    "AlternativesFormatter",
     "NAME_COLUMNS",
     "UNRECOGNIZED",
     "archive_route",
@@ -34,7 +35,9 @@ __all__ = [
     "diversity_summary",
     "format_dead_ends_line",
     "format_option_facts",
+    "format_step_disconnection_summary",
     "format_unexplored_line",
+    "no_alternatives",
     "plan_key",
     "render_alternatives_markdown",
     "render_route_steps",
@@ -43,8 +46,91 @@ __all__ = [
     "route_from_archive",
     "route_leaves",
     "rule_display_name",
+    "standard_alternatives",
+    "summary_alternatives",
     "template_tables",
 ]
+
+type AlternativesFormatter = Callable[[Sequence[Mapping[str, Any]], str], str]
+
+
+def join_prose_clauses(clauses: Sequence[str]) -> str:
+    if not clauses:
+        return ""
+    if len(clauses) == 1:
+        return clauses[0]
+    if len(clauses) == 2:
+        return f"{clauses[0]} and {clauses[1]}"
+    return ", ".join(clauses[:-1]) + f", and {clauses[-1]}"
+
+
+def format_step_disconnection_summary(step: SynthesisStep) -> str:
+    """Concise, exhaustive partition of every disconnection considered for one step's product."""
+    total = 1 + len(step.alternatives)
+    solved_total = 1 + sum(
+        1
+        for option in step.alternatives
+        if option.standing not in ("vetoed", "dead-end", "unexplored")
+    )
+    solved_fully = step.solved_fully_explored
+    solved_partly = step.solved_partly_explored
+    has_split = solved_fully + solved_partly == solved_total
+
+    if total == 1:
+        if has_split and solved_partly == 1:
+            return (
+                "1 disconnection in the graph "
+                "(the chosen step, partly explored — open leaves remain)."
+            )
+        if has_split and solved_fully == 1:
+            return "1 disconnection in the graph (the chosen step, fully explored)."
+        return "1 disconnection in the graph (the chosen step)."
+
+    clauses: list[str] = []
+    if has_split:
+        if solved_partly == 0:
+            qualifier = "fully explored" if solved_total == 1 else "all fully explored"
+        elif solved_fully == 0:
+            qualifier = (
+                "partly explored" if solved_total == 1 else "all partly explored"
+            )
+        else:
+            qualifier = (
+                f"{solved_fully} fully explored, {solved_partly} partly explored"
+            )
+        clauses.append(f"{solved_total} solved ({qualifier})")
+    else:
+        clauses.append(f"{solved_total} solved")
+
+    unexplored = step.unexplored
+    if unexplored.partly_explored > 0:
+        hints: list[str] = []
+        if unexplored.open_leaves_within_depth > 0:
+            hints.append(
+                f"{unexplored.open_leaves_within_depth} open leaf(ves) within depth "
+                "— more width may help"
+            )
+        if unexplored.open_leaves_at_horizon > 0:
+            hints.append(
+                f"{unexplored.open_leaves_at_horizon} at the depth horizon "
+                "— more depth may help"
+            )
+        hint_text = "; ".join(hints) if hints else "more width or depth may help"
+        clauses.append(
+            f"{unexplored.partly_explored} partly explored with no route yet ({hint_text})"
+        )
+
+    if step.dead_end_count > 0:
+        noun = "proven dead end" if step.dead_end_count == 1 else "proven dead ends"
+        clauses.append(
+            f"{step.dead_end_count} {noun} under current templates and stock"
+        )
+
+    vetoed_count = sum(1 for option in step.alternatives if option.standing == "vetoed")
+    if vetoed_count > 0:
+        clauses.append(f"{vetoed_count} vetoed (not explored further)")
+
+    return f"{total} disconnections considered: {join_prose_clauses(clauses)}."
 
 
 def format_yield(value: float | None) -> str:
@@ -416,6 +502,7 @@ def step_context(
         "chosen_vetoes": chosen_veto_notes,
         "mixture": mixture_context(step.mixture),
         "alternatives_summary": standing_summary_line(visible_alternatives),
+        "disconnection_summary": format_step_disconnection_summary(step),
         "alternative_items": alternative_items,
         "has_any_alternatives": bool(step.alternatives),
         "veto_notes": veto_notes,
@@ -762,13 +849,94 @@ def align_alternatives_route(
     return None, ()
 
 
+def no_alternatives(
+    steps: Sequence[Mapping[str, Any]],
+    heading: str,
+) -> str:
+    """Omit the per-route alternatives section completely."""
+    return ""
+
+
+def summary_alternatives(
+    steps: Sequence[Mapping[str, Any]],
+    heading: str,
+) -> str:
+    """Render a compact one-bullet-per-step disconnection breakdown."""
+    if not steps:
+        return ""
+    lines = [f"{heading}# Alternatives summary", ""]
+    for step in steps:
+        summary = step.get("disconnection_summary")
+        if summary:
+            lines.append(f"- **Step {step['index']} ({step['title']}):** {summary}")
+    return "\n".join(lines) if len(lines) > 2 else ""
+
+
+STANDARD_ALTERNATIVES_TEMPLATE = """{{ h }}# Alternatives considered
+
+Only non-trivial measurements are shown (clean 1-site, zero-competitor, and unmeasured channels are omitted; `sites unprobed` marks rules with no forward probe and `0 sites (silent)` marks a probe that produced nothing). Full precursor SMILES appear at the end of each line for debugging.
+{% for step in steps %}
+
+{{ h }}## Step {{ step.index }}: {{ step.title }}
+
+**Taken:** {{ step.taken_display }}{% if step.taken_facts %} ({{ step.taken_facts | join(', ') }}){% endif %} — `{{ step.precursors | join(' + ') }} -> {{ step.product }}`
+{% if step.taken_also_by %}
+Same disconnection also reachable by rule(s) {{ step.taken_also_by | join(', ') }}; the cheapest was credited.
+{% endif %}
+{% if step.alternatives_summary %}
+
+{{ step.alternatives_summary }}
+
+{% for item in step.alternative_items %}
+- **{{ item.standing }}** · {{ item.rule_display }}{% if item.facts %} ({{ item.facts | join(', ') }}){% endif %} — `{{ item.precursors_smiles }}`
+{% endfor %}
+{% endif %}
+{% if not step.has_any_alternatives %}
+
+No other disconnection of this molecule is in the graph.
+{% endif %}
+{% if step.unexplored_line %}
+
+- {{ step.unexplored_line }}
+{% endif %}
+{% if step.dead_ends_line %}
+{% if not step.unexplored_line %}
+
+{% endif %}
+- {{ step.dead_ends_line }}
+{% endif %}
+{% if step.veto_notes %}
+
+Vetoes cited above:
+
+{% for note in step.veto_notes %}
+- `{{ note.code }}` — {{ note.rationale }}
+{% endfor %}
+{% endif %}
+{% endfor %}"""
+
+
+def standard_alternatives(
+    steps: Sequence[Mapping[str, Any]],
+    heading: str,
+) -> str:
+    """Render the standard per-step alternatives breakdown with measurements and vetoes."""
+    if not steps:
+        return ""
+    context = json.loads(json.dumps({"h": heading, "steps": list(steps)}))
+    template = jinja_environment().from_string(STANDARD_ALTERNATIVES_TEMPLATE)
+    return template.render(context).strip()
+
+
 def build_target_context(
     archive: Mapping[str, Any],
     names: Mapping[int, str] | None = None,
     *,
     concise: bool = True,
+    standalone: bool = True,
     include_dead_ends: bool = False,
     include_unexplored: bool = False,
+    alternatives: AlternativesFormatter = standard_alternatives,
 ) -> dict[str, Any]:
     """Assemble the pure JSON-compatible Jinja context for one target archive."""
     resolved_names = (
@@ -915,6 +1083,7 @@ def build_target_context(
                         "chosen_vetoes": [],
                         "mixture": mixture_context(()),
                         "alternatives_summary": None,
+                        "disconnection_summary": None,
                         "alternative_items": [],
                         "has_any_alternatives": False,
                         "veto_notes": [],
@@ -923,6 +1092,9 @@ def build_target_context(
                     }
                 )
 
+        heading = "#" if standalone else "##"
+        has_alt_data = alt_report is not None and bool(alt_steps)
+        alternatives_block = alternatives(steps_ctx, heading) if has_alt_data else ""
         route_items.append(
             {
                 "index": route_index,
@@ -930,7 +1102,8 @@ def build_target_context(
                 "score": score_summary,
                 "materials": materials,
                 "steps": steps_ctx,
-                "has_alternatives": alt_report is not None and bool(alt_steps),
+                "has_alternatives": bool(alternatives_block),
+                "alternatives_block": alternatives_block,
             }
         )
 
@@ -957,6 +1130,7 @@ def build_target_context(
             work += f" in {selection['seconds']:.2f} s"
         selection_ctx = {"work": work, "coverage": coverage}
 
+    include_rejected = alt_report is not None and alternatives is not no_alternatives
     similar = (
         [
             {
@@ -968,7 +1142,7 @@ def build_target_context(
             for one in alt_report.rejected
             if one.standing == "too-similar"
         ]
-        if alt_report is not None
+        if include_rejected and alt_report is not None
         else []
     )
     censored = (
@@ -981,7 +1155,7 @@ def build_target_context(
             for one in alt_report.rejected
             if one.standing == "censored"
         ]
-        if alt_report is not None
+        if include_rejected and alt_report is not None
         else []
     )
 
@@ -1146,50 +1320,9 @@ The full search graph contains {{ '{:,}'.format(target.unique_route_count) }} de
 {% endif %}
 {% endif %}
 {% endfor %}
-{% if route.has_alternatives %}
+{% if route.alternatives_block %}
 
-{{ h }}# Alternatives considered
-
-Only non-trivial measurements are shown (clean 1-site, zero-competitor, and unmeasured channels are omitted; `sites unprobed` marks rules with no forward probe and `0 sites (silent)` marks a probe that produced nothing). Full precursor SMILES appear at the end of each line for debugging.
-{% for step in route.steps %}
-
-{{ h }}## Step {{ step.index }}: {{ step.title }}
-
-**Taken:** {{ step.taken_display }}{% if step.taken_facts %} ({{ step.taken_facts | join(', ') }}){% endif %} — `{{ step.precursors | join(' + ') }} -> {{ step.product }}`
-{% if step.taken_also_by %}
-Same disconnection also reachable by rule(s) {{ step.taken_also_by | join(', ') }}; the cheapest was credited.
-{% endif %}
-{% if step.alternatives_summary %}
-
-{{ step.alternatives_summary }}
-
-{% for item in step.alternative_items %}
-- **{{ item.standing }}** · {{ item.rule_display }}{% if item.facts %} ({{ item.facts | join(', ') }}){% endif %} — `{{ item.precursors_smiles }}`
-{% endfor %}
-{% endif %}
-{% if not step.has_any_alternatives %}
-
-No other disconnection of this molecule is in the graph.
-{% endif %}
-{% if step.unexplored_line %}
-
-- {{ step.unexplored_line }}
-{% endif %}
-{% if step.dead_ends_line %}
-{% if not step.unexplored_line %}
-
-{% endif %}
-- {{ step.dead_ends_line }}
-{% endif %}
-{% if step.veto_notes %}
-
-Vetoes cited above:
-
-{% for note in step.veto_notes %}
-- `{{ note.code }}` — {{ note.rationale }}
-{% endfor %}
-{% endif %}
-{% endfor %}
+{{ route.alternatives_block }}
 {% endif %}
 {% endfor %}
 {% if target.similar %}
@@ -1239,14 +1372,17 @@ def render_target_markdown(
     standalone: bool = True,
     include_dead_ends: bool = False,
     include_unexplored: bool = False,
+    alternatives: AlternativesFormatter = standard_alternatives,
 ) -> str:
     """Render one target archive as pure, readable Markdown via Jinja2."""
     target = build_target_context(
         archive,
         names=names,
         concise=concise,
+        standalone=standalone,
         include_dead_ends=include_dead_ends,
         include_unexplored=include_unexplored,
+        alternatives=alternatives,
     )
     title = f"Target {archive['target_index']} — routes"
     context = json.loads(
@@ -1271,6 +1407,7 @@ def render_run_markdown(
     concise: bool = True,
     include_dead_ends: bool = False,
     include_unexplored: bool = False,
+    alternatives: AlternativesFormatter = standard_alternatives,
 ) -> str:
     """Render every target of a run into one unified Markdown document via Jinja2."""
     sections = [
@@ -1283,6 +1420,7 @@ def render_run_markdown(
                 standalone=False,
                 include_dead_ends=include_dead_ends,
                 include_unexplored=include_unexplored,
+                alternatives=alternatives,
             ).strip(),
         }
         for archive in archives

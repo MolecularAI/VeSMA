@@ -252,7 +252,11 @@ def test_cli_cpu_end_to_end_markdown_and_aizynth_json(
     assert "REAG-01" in md
     assert "V 1" in md
     assert "Avoid acyl chloride route in test." in md
-    assert "[vertsy] backend=cpu" in stderr.getvalue()
+    err = stderr.getvalue()
+    assert "[vertsy] loading templates..." in err
+    assert "[vertsy] loading stock (2 file(s))..." in err
+    assert "[vertsy] backend=cpu" in err
+    assert "— solving..." in err
 
     # Raw JSON has no bloated template SMARTS / reaction SMILES fields.
     with gzip.open(json_gz, "rt", encoding="utf-8") as handle:
@@ -529,6 +533,75 @@ def test_cli_metal_backend_end_to_end(
     assert "[vertsy] backend=metal" in stderr.getvalue()
     df = pd.read_json(json_file, orient="table")
     assert bool(df.iloc[0]["is_solved"]) is True
+
+
+def test_cli_alternatives_modes_none_summary_and_standard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path / "cache"))
+    monkeypatch.setenv("VESMA_N_JOBS", "1")
+    files = write_sample_chemistry(tmp_path)
+
+    base_args = [
+        "--effort=4x2",
+        "--backend=cpu",
+        f"--retro={files['retro1']}",
+        f"--forward={files['forward']}",
+        f"--vetoes={files['vetoes']}",
+        f"--stock={files['stock1']}",
+        f"--stock={files['stock2']}",
+    ]
+
+    md_none_path = tmp_path / "none.md"
+    assert (
+        main(
+            [*base_args, "--alternatives=none", f"--to-markdown={md_none_path}"],
+            stdin=io.StringIO("CC(=O)NC\n"),
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+        )
+        == 0
+    )
+    md_none = md_none_path.read_text(encoding="utf-8")
+    assert "Amide formation" in md_none
+    assert "Expect in the pot" in md_none
+    assert "Alternatives considered" not in md_none
+    assert "Alternatives summary" not in md_none
+
+    md_summary_path = tmp_path / "summary.md"
+    assert (
+        main(
+            [*base_args, "--alternatives=summary", f"--to-markdown={md_summary_path}"],
+            stdin=io.StringIO("CC(=O)NC\n"),
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+        )
+        == 0
+    )
+    md_summary = md_summary_path.read_text(encoding="utf-8")
+    assert "Alternatives summary" in md_summary
+    assert "Alternatives considered" not in md_summary
+    assert "2 disconnections considered:" in md_summary
+    assert "1 solved (fully explored)" in md_summary
+    assert "1 vetoed (not explored further)" in md_summary
+
+    md_standard_path = tmp_path / "standard.md"
+    assert (
+        main(
+            [
+                *base_args,
+                "--alternatives=standard",
+                f"--to-markdown={md_standard_path}",
+            ],
+            stdin=io.StringIO("CC(=O)NC\n"),
+            stdout=io.StringIO(),
+            stderr=io.StringIO(),
+        )
+        == 0
+    )
+    md_standard = md_standard_path.read_text(encoding="utf-8")
+    assert "Alternatives considered" in md_standard
+    assert "Avoid acyl chloride route in test." in md_standard
 
 
 def test_smiles_lua_filter_path_exists() -> None:

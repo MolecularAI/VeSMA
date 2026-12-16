@@ -122,7 +122,7 @@ QUARTO_PYTHON="$(command -v python)" quarto render report.md \
   --to typst --output report.pdf --lua-filter src/vertsy/quarto/smiles.lua
 ```
 
-Multi-file options (`--retro`, `--forward`, `--vetoes`, `--stock`) can either be repeated as above or joined with your OS path separator (`:` on Unix/macOS, `;` on Windows). Pass `--routes N` to control how many routes per target are included in reports (default `3`), or `--backend` (`auto`, `metal`, `cuda`, `cpu`, or `rdkit`) to select an execution backend explicitly. `--to-json` writes an AiZynthFinder-compatible `orient="table"` JSON file (auto-compressed for `.gz`/`.bz2`, readable with `pandas.read_json("routes.json.gz", orient="table")`).
+Multi-file options (`--retro`, `--forward`, `--vetoes`, `--stock`) can either be repeated as above or joined with your OS path separator (`:` on Unix/macOS, `;` on Windows). Pass `--routes N` to control how many routes per target are included in reports (default `3`), `--alternatives {none,summary,standard}` to control alternatives detail in Markdown reports (default `standard`), or `--backend` (`auto`, `metal`, `cuda`, `cpu`, or `rdkit`) to select an execution backend explicitly. `--to-json` writes an AiZynthFinder-compatible `orient="table"` JSON file (auto-compressed for `.gz`/`.bz2`, readable with `pandas.read_json("routes.json.gz", orient="table")`).
 
 To run the full benchmark pipeline instead (writing JSONL records and archives under `output/benchmarks/aostar/host/`):
 

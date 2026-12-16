@@ -658,3 +658,133 @@ def test_smiles_svg_validates_style_bounds_arcs_and_copies_fragments() -> None:
     assert len(groups) == 3
     assert len(list(groups[0])) == len(list(groups[1])) == len(frag.elements)
     assert list(groups[0])[0] is not list(groups[1])[0]
+
+
+def test_disconnection_summary_partitions_all_five_buckets_and_modes() -> None:
+    """B = C + D + E + F + G: solved(partly/fully), unsolved(partly/dead-end), vetoed."""
+    import numpy as np
+
+    from vertsy.costs import constant_step
+    from vertsy.expansions import Expansions
+    from vertsy.interner import DictInterner
+    from vertsy.metrics import prepare_graph
+    from vertsy.route_alternatives import route_report
+    from vertsy.route_reports import (
+        format_step_disconnection_summary,
+        no_alternatives,
+        render_target_markdown,
+        standard_alternatives,
+        summary_alternatives,
+    )
+    from vertsy.route_selection import select_solved_routes
+    from vertsy.store.numpy_store import NumpyExpansionStore
+
+    # Build a synthetic expansion graph around target T with 5 distinct disconnections:
+    #   rule 0: T -> S_stock                (D: solved, fully explored)
+    #   rule 1: T -> M_partly               (C: solved, partly explored: M_partly -> S_stock AND M_partly -> U_open)
+    #   rule 2: T -> U_unsolved             (E: partly explored, no solved route yet; U_unsolved never expanded)
+    #   rule 3: T -> D_dead                 (F: fully explored dead end; D_dead expanded with 0 rules)
+    #   rule 4: T -> V_vetoed               (G: vetoed, not explored further)
+    exp = Expansions(NumpyExpansionStore(), DictInterner())
+    t_sid, s_sid, m_sid, u_open, u_unsolved, d_dead, v_vetoed = exp.intern(
+        ["T", "S_stock", "M_partly", "U_open", "U_unsolved", "D_dead", "V_vetoed"]
+    )
+    exp.add_layer(
+        np.array([t_sid], dtype=np.int64),
+        np.array(
+            [
+                [0, 0, 0, 0],
+                [0, 1, 1, 1],
+                [0, 2, 2, 2],
+                [0, 3, 3, 3],
+                [0, 4, 4, 4],
+            ],
+            dtype=np.int64,
+        ),
+        np.array([s_sid, m_sid, u_unsolved, d_dead, v_vetoed], dtype=np.int64),
+        outcomes={"vetoed:V1": np.array([0, 0, 0, 0, 1], dtype=np.int64)},
+    )
+    exp.add_layer(
+        np.array([m_sid], dtype=np.int64),
+        np.array([[0, 10, 0, 0], [0, 11, 1, 1]], dtype=np.int64),
+        np.array([s_sid, u_open], dtype=np.int64),
+    )
+    # D_dead was expanded and matched zero templates -> proven dead end.
+    exp.mark_expanded(np.array([d_dead], dtype=np.int64))
+
+    state = prepare_graph(exp, frozenset({"S_stock"}), step_keyed=["vetoed:V1"])
+    price = constant_step(1.0)
+    selection = select_solved_routes(int(t_sid), state, limit=1, price=price)
+    report = route_report(
+        int(t_sid),
+        state,
+        selection,
+        price=price,
+        rule_label=lambda r: f"R{r}",
+        channels=(),
+        max_depth=4,
+    )
+    assert len(report.routes) == 1
+    step = report.routes[0].steps[0]
+
+    assert 1 + len(step.alternatives) == 5
+    assert step.solved_fully_explored == 1  # D (rule 0 -> S_stock)
+    assert step.solved_partly_explored == 1  # C (rule 1 -> M_partly)
+    assert step.unexplored.partly_explored == 1  # E (rule 2 -> U_unsolved)
+    assert step.dead_end_count == 1  # F (rule 3 -> D_dead)
+    assert sum(1 for a in step.alternatives if a.standing == "vetoed") == 1  # G
+
+    line = format_step_disconnection_summary(step)
+    assert line.startswith("5 disconnections considered:")
+    assert "2 solved (1 fully explored, 1 partly explored)" in line
+    assert "1 partly explored with no route yet" in line
+    assert "more width may help" in line
+    assert "1 proven dead end under current templates and stock" in line
+    assert "1 vetoed (not explored further)" in line
+
+    # Verify all three formatters produce the expected Markdown sections.
+    from dataclasses import asdict
+
+    archive = {
+        "target_index": 1,
+        "input_target": "T",
+        "searched_target": "T",
+        "solved": True,
+        "backend": "cpu",
+        "width": 4,
+        "pass_limit": 4,
+        "stock": "mini",
+        "templates": "mini",
+        "source": "test",
+        "preprocessing": "test",
+        "replay_status": "not required",
+        "routes": [
+            {
+                "smiles": "T",
+                "template_id": 0,
+                "template_smarts": "",
+                "precursors": [
+                    {
+                        "smiles": "S_stock",
+                        "template_id": None,
+                        "template_smarts": None,
+                        "precursors": [],
+                    }
+                ],
+            }
+        ],
+        "alternatives": asdict(report),
+    }
+
+    md_none = render_target_markdown(archive, alternatives=no_alternatives)
+    assert "Alternatives" not in md_none
+    assert "## Step 1:" in md_none
+
+    md_summary = render_target_markdown(archive, alternatives=summary_alternatives)
+    assert "## Alternatives summary" in md_summary
+    assert "Alternatives considered" not in md_summary
+    assert "5 disconnections considered:" in md_summary
+
+    md_standard = render_target_markdown(archive, alternatives=standard_alternatives)
+    assert "## Alternatives considered" in md_standard
+    assert "**Taken:**" in md_standard

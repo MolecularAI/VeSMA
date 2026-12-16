@@ -57,6 +57,7 @@ __all__ = [
     "SynthesisStep",
     "TargetStatus",
     "VETO_CHANNEL",
+    "branch_has_open_leaves",
     "explore_unsolved_branches",
     "fired_vetoes",
     "render_report_markdown",
@@ -206,6 +207,10 @@ class SynthesisStep:
     """Summary of partly explored alternatives at this step and the effort spent in them."""
     dead_end_count: int = 0
     """Number of fully explored alternatives at this step that are verified dead ends."""
+    solved_fully_explored: int = 0
+    """Disconnections of this product (including chosen) with a solved route and no open leaves."""
+    solved_partly_explored: int = 0
+    """Disconnections of this product (including chosen) with a solved route and open leaves left."""
 
 
 @dataclass(frozen=True)
@@ -391,6 +396,43 @@ def explore_unsolved_branches(
         open_leaves_within_depth=within_depth,
         open_leaves_at_horizon=at_horizon,
     )
+
+
+def branch_has_open_leaves(
+    state: GraphState[K],
+    dead_ends: SidMask,
+    precursors: Sequence[int],
+) -> bool:
+    """Whether any non-vetoed, non-dead branch below ``precursors`` still has an open leaf."""
+    queue: deque[int] = deque()
+    visited: set[int] = set()
+    for sid in precursors:
+        if (
+            sid not in visited
+            and sid not in state.stock_sids
+            and not is_dead_sid(dead_ends, sid)
+        ):
+            visited.add(sid)
+            queue.append(sid)
+
+    while queue:
+        sid = queue.popleft()
+        if not state.is_expanded(sid):
+            return True
+        for rules, group in state.applications(sid):
+            if any(is_dead_sid(dead_ends, child) for child in group):
+                continue
+            if all(fired_vetoes(state, sid, group, rule) for rule in rules):
+                continue
+            for child in group:
+                if (
+                    child not in visited
+                    and child not in state.stock_sids
+                    and not is_dead_sid(dead_ends, child)
+                ):
+                    visited.add(child)
+                    queue.append(child)
+    return False
 
 
 def count_reachable_expansions(state: GraphState[K], root: int) -> int:
@@ -627,6 +669,13 @@ def route_report(
             others: list[Alternative] = []
             unexplored_groups: list[tuple[int, ...]] = []
             dead_count = 0
+            solved_fully = 0
+            solved_partly = 0
+            if branch_has_open_leaves(state, dead_ends, taken):
+                solved_partly += 1
+            else:
+                solved_fully += 1
+
             for rule, precursors in here:
                 if precursors == taken:
                     continue
@@ -644,6 +693,11 @@ def route_report(
                     dead_count += 1
                 elif option.standing == "unexplored":
                     unexplored_groups.append(precursors)
+                elif option.standing != "vetoed":
+                    if branch_has_open_leaves(state, dead_ends, precursors):
+                        solved_partly += 1
+                    else:
+                        solved_fully += 1
 
             never_opened = sum(
                 1
@@ -687,16 +741,16 @@ def route_report(
                     ),
                     unexplored=unexplored_summary,
                     dead_end_count=dead_count,
+                    solved_fully_explored=solved_fully,
+                    solved_partly_explored=solved_partly,
                 )
             )
 
         walk(route, 0)
         return tuple(
-            SynthesisStep(
-                step.index,
-                step.product,
-                step.chosen,
-                tuple(
+            replace(
+                step,
+                alternatives=tuple(
                     replace(
                         option,
                         also_reported_in=elsewhere.get(
@@ -705,9 +759,6 @@ def route_report(
                     )
                     for option in step.alternatives
                 ),
-                step.mixture,
-                step.unexplored,
-                step.dead_end_count,
             )
             for step in found
         )
@@ -899,6 +950,8 @@ def report_from_json(data: Mapping[str, Any]) -> RouteReport:
             mixture=tuple(peak_of(one) for one in row.get("mixture", ())),
             unexplored=unexplored,
             dead_end_count=dead_end_count,
+            solved_fully_explored=int(row.get("solved_fully_explored", 0)),
+            solved_partly_explored=int(row.get("solved_partly_explored", 0)),
         )
 
     def route(row: Mapping[str, Any]) -> ReportedRoute:
