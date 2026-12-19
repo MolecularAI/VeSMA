@@ -58,3 +58,6 @@ P 5,[O:1]-[P:2](-[O:3]-[CH2:4]-[CH2:5]-[C:6]#[N:7])-[N:8](-[CH1:9](-[CH3:10])-[C
 Gly 1a,[CH1:1](-[O:2])(-[C:3])-[C:4]#[N:5]>>([CH1:1](-[O:2])(-[C:3])-[O]-[C](-[CH3])=[O]).([C:4](#[N:5])-[Si](-[CH3])(-[CH3])-[CH3]),C-glycosyl nitrile from an anomeric acetate and TMSCN (Lewis acid)
 Gly 1b,[CH1:1](-[O:2])(-[C:3])-[C:4]#[N:5]>>([CH1:1](-[O:2])(-[C:3])-[Br]).([C:4](#[N:5])-[Si](-[CH3])(-[CH3])-[CH3]),C-glycosyl nitrile from a glycosyl bromide and TMSCN
 Gly 1c,[CH1:1](-[O:2])(-[C:3])-[C:4]#[N:5]>>([CH1:1](-[O:2])(-[C:3])-[Cl]).([C:4](#[N:5])-[Si](-[CH3])(-[CH3])-[CH3]),C-glycosyl nitrile from a glycosyl chloride and TMSCN
+MC 130,[c:1]-[CH2;D2:2]-[#6:3]>>([c:1]-[C:2](=[O])-[#6:3]).(NN),Benzylic methylene by Wolff-Kishner deoxygenation of an aryl ketone (high retro fan-out)
+MC 131a,[cH1:1]:[nX2:2]>>[c:1](-[Cl]):[nX2:2],Azine hydrodechlorination by catalytic hydrogenolysis (high retro fan-out)
+MC 131b,[cH1:1]:[nX2:2]>>[c:1](-[Br]):[nX2:2],Azine hydrodebromination by catalytic hydrogenolysis (high retro fan-out)

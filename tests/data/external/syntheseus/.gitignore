@@ -1,3 +1,6 @@
-# The 273 MB eMolecules inventory is downloaded on demand, never committed.
-# Everything tests read lives in targets/ and stays committed.
+# The 273 MB eMolecules inventory and its derived SMILES file are downloaded on demand,
+# never committed. Everything tests read lives in targets/ and stays committed.
 /raw/emolecules-inventory.csv.gz
+/raw/emolecules-inventory.csv.gz.tmp
+/processed/emolecules.smi.gz
+/processed/emolecules.smi.gz.tmp

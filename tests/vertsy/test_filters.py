@@ -962,10 +962,10 @@ def test_a_tag_scope_resolves_to_every_rule_the_tag_names() -> None:
         veto.code for veto in vetoes if veto.scope == frozenset({"tag:palladium"})
     }
     assert poisoning == {"B 7", "B 8"}
-    # Every palladium rule (excluding thiol S-arylation MC 64a-c, benzothiophene
+    # Every palladium rule (excluding thiol S-arylation MC 64a-f, benzothiophene
     # Hartenfeller 26a-c, and secondary-phosphine P-arylation P 3a-c whose own substrates
     # carry the thiol/phosphine that B 7/B 8 forbid).
-    assert len(codes) == 101
+    assert len(codes) == 115
     assert all(
         {vetoes[index].code for index in indices} >= poisoning for indices in in_scope
     )
@@ -1018,7 +1018,7 @@ def test_an_azine_is_too_electron_poor_for_an_electrophile() -> None:
     vetoes = read_vetoes(VETOES)
     screen = host_screen(vetoes)
     azine = {veto.code for veto in vetoes if ":[nX2]" in veto.pattern}
-    assert azine == {f"B {n}" for n in (*range(9, 18), *range(39, 45))}
+    assert azine == {f"B {n}" for n in (*range(9, 18), *range(39, 45), *range(62, 65))}
 
     cases = [
         ("O=[N+]([O-])c1ccccc1", False),  # nitrobenzene is made this way
@@ -1393,9 +1393,8 @@ def test_both_precision_rows_read_the_product_and_are_scoped_to_one_family() -> 
         assert vetoes[code].force == "refuse"
         assert vetoes[code].scope, f"{code} must be scoped to the reaction it is about"
     assert vetoes["B 30"].scope == frozenset({"tag:carbanion"})
-    # Six and not twelve: the `iSCB 63a-f` half of the scope was deleted as duplicates of
-    # `Hartenfeller 29a-f`, which the row still names.
-    assert len(vetoes["B 31"].scope) == 6
+    # Nine Williamson rules: `Hartenfeller 29a-i` (primary alkyl, aryl, and secondary-alkyl aryl).
+    assert len(vetoes["B 31"].scope) == 9
     assert vetoes["B 6"].scope == frozenset(
         f"Hartenfeller 51{ch}" for ch in "abcdefghijkl"
     )

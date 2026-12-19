@@ -24,7 +24,7 @@
 	bench-metal-assignment-capacity bench-metal-retro-phases bench-metal-match-grain \
 	bench-refinement-dfs-depth-scaling bench-forward-calibration bench-silent-pairings bench-ring-membership bench-cold-start \
 	dataset-n1-d2 dataset-n1-d3 paroutes-raw-template-library \
-	dataset-syntheseus-targets syntheseus-emolecules-inventory \
+	dataset-syntheseus-targets syntheseus-emolecules-inventory syntheseus-emolecules \
 	uspto42k-compat-templates paroutes-n1-d2-match-uspto42k route-templates \
 	raw68k-classified raw68k-curated raw68k-classified-download raw68k-classified-classify \
 	bench-route-pipeline route-report route-report-md route-report-pdf chemdots-enamine-annotated
@@ -304,12 +304,18 @@ dataset-syntheseus-targets: tests/data/external/syntheseus/targets/retrostar190.
 tests/data/external/syntheseus/targets/retrostar190.smi.gz:
 	$(BENCH_ENV) $(PYTHON) tests/data/external/syntheseus/prepare_syntheseus_targets.py --only retrostar190
 
-# The 23M-molecule eMolecules inventory those targets are searched against: 273 MB, never
-# committed, fetched only when a run actually needs the stock.
+# The 23M-molecule eMolecules inventory those targets are searched against: 273 MB raw CSV
+# and derived plain-SMILES stock (`processed/emolecules.smi.gz`), both gitignored and never
+# committed, fetched on demand when a run actually needs the stock.
 syntheseus-emolecules-inventory: tests/data/external/syntheseus/raw/emolecules-inventory.csv.gz
 
 tests/data/external/syntheseus/raw/emolecules-inventory.csv.gz:
 	$(BENCH_ENV) $(PYTHON) tests/data/external/syntheseus/prepare_syntheseus_targets.py --only emolecules-inventory --skip-existing
+
+syntheseus-emolecules: tests/data/external/syntheseus/processed/emolecules.smi.gz
+
+tests/data/external/syntheseus/processed/emolecules.smi.gz:
+	bash tests/data/external/syntheseus/prepare_emolecules.sh
 
 # The ChemoDOTS Enamine catalogue keeping its vendor ids: ~41 MB downloaded, derived into a
 # gitignored sibling of the committed SMILES-only file. Only a *report* needs it -- it is what

@@ -151,3 +151,13 @@ F[B-](F)(F)F	tetrafluoroborate	commodity reagent, bottled as HBF4 or NaBF4; name
 CCN(CC)S(F)(F)F	diethylaminosulfur trifluoride (DAST)	commodity reagent; deoxyfluorinating agent for MC 54, shedding HF and diethylaminosulfinyl fluoride
 CC(C)(C)S(=O)Cl	tert-butanesulfinyl chloride	commodity reagent; sulfinylating agent for Ellman tert-butanesulfinamide (MC 63)
 CCOP(=O)(Cl)OCC	diethyl chlorophosphate	commodity reagent; phosphorylating agent for phosphate esters (MC 69)
+O=S(=O)(OS(=O)(=O)C(F)(F)F)C(F)(F)F	trifluoromethanesulfonic anhydride (Tf2O)	commodity reagent; aryl triflation agent for MC 73b
+O=S(=O)(O)Cl	chlorosulfonic acid	commodity reagent; electrophilic aryl chlorosulfonation agent for MC 118
+S=C(Cl)Cl	thiophosgene	commodity reagent; aryl isothiocyanate reagent for MC 120
+O=C(Cl)Oc1ccccc1	phenyl chloroformate	commodity reagent; phenyl carbamate reagent for MC 116a/b and urea synthesis (MC 117a/b)
+COC(=O)Cl	methyl chloroformate	commodity reagent; methyl carbamate reagent for MC 116c
+CCOC(=O)Cl	ethyl chloroformate	commodity reagent; ethyl carbamate reagent for MC 116d
+CC(C)C[AlH]CC(C)C	diisobutylaluminium hydride (DIBAL-H)	commodity reagent; partial reductant for Weinreb amides (MC 123), esters (MC 125a/b), and nitriles (MC 126)
+OB(O)C1CC1	cyclopropylboronic acid	commodity reagent; Suzuki cyclopropylation partner for MC 135a-c
+[I-]	iodide	commodity reagent, bottled as NaI or KI; Finkelstein reagent for MC 147
+BrC#N	cyanogen bromide	commodity reagent; cyanamide reagent for MC 150

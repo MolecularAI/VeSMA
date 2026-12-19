@@ -16,7 +16,11 @@ Files (under `targets/` unless noted):
   sha256 of the uncompressed SMILES.
 - `raw/emolecules-inventory.csv.gz`: the eMolecules building-block inventory those targets
   are searched against — 23,081,629 molecules, 273 MB compressed, gitignored (not vendored).
-- `prepare_syntheseus_targets.py`: downloads the above.
+- `processed/emolecules.smi.gz`: plain SMILES (one per line) extracted from column `mol` of
+  `raw/emolecules-inventory.csv.gz` with no canonicalization or dedup; gitignored (not vendored).
+- `prepare_syntheseus_targets.py`: downloads the targets and raw inventory.
+- `prepare_emolecules.sh`: downloads `raw/emolecules-inventory.csv.gz` via `curl` (if absent)
+  and derives `processed/emolecules.smi.gz`.
 
 Fetch with:
 
@@ -24,10 +28,10 @@ Fetch with:
 make dataset-syntheseus-targets
 ```
 
-and the inventory, only when a run actually needs it, with:
+and the plain-SMILES eMolecules stock, only when a run actually needs it, with:
 
 ```bash
-uv run python tests/data/external/syntheseus/prepare_syntheseus_targets.py --only emolecules-inventory
+make syntheseus-emolecules
 ```
 
 ## What the benchmark spends
@@ -110,3 +114,5 @@ reproduces the construction), and 200 from GDB17.
 - `targets/*.smi.gz`: one SMILES string per line.
 - `raw/emolecules-inventory.csv.gz`: gzip-compressed CSV with header `,mol,idx`; the
   building-block SMILES is column `mol`.
+- `processed/emolecules.smi.gz`: gzip-compressed plain SMILES, one per line (23,081,629 rows),
+  derived directly from `raw/emolecules-inventory.csv.gz` via `make syntheseus-emolecules`.

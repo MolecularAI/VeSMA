@@ -318,7 +318,7 @@ def test_the_bench_resolves_the_table_against_a_rule_set_it_compiled() -> None:
 
     assert len(forward.smarts) == len(forward_rows())
     # 100% of the curated retro library is now paired with at least one forward row.
-    assert forward.paired_rules == len(merged.sources) == 501
+    assert forward.paired_rules == len(merged.sources) == 657
     assert all(len(found) >= 1 for found in forward.index.values())
 
 
@@ -350,7 +350,7 @@ def test_the_cpu_arm_runs_every_forward_row_and_the_rdkit_arm_runs_the_unimolecu
     unimolecular = [rule for rule, arity in enumerate(forward.arities) if arity == 1]
     multi = [rule for rule, arity in enumerate(forward.arities) if arity >= 2]
 
-    assert len(unimolecular) == 28 and len(multi) == 297
+    assert len(unimolecular) == 34 and len(multi) == 391
     assert forward.paired_rules == len(merged.sources)
 
 
@@ -365,7 +365,7 @@ def test_the_competitor_channel_has_the_multi_component_rules_to_work_with() -> 
 
     _count, _smarts, sources = load_template_library("tier1", TEMPLATE_FILES["tier1"])
     forward = load_forward_library(sources)
-    assert sum(1 for arity in forward.arities if arity >= 2) == 297
+    assert sum(1 for arity in forward.arities if arity >= 2) == 391
 
     # The probe refuses to be built without a union, because every rule it runs needs one.
     with pytest.raises(TypeError):
@@ -850,8 +850,10 @@ REDOX_HYDROGEN = {
     # `DECLARED_REAGENTS`.
     "FWD MC 37": "reductant",
     "FWD MC 79": "reductant",
+    "FWD MC 79b": "reductant",
     "FWD MC 80": "reductant",
     "FWD MC 89": "reductant",
+    "FWD MC 131": "reductant",
     "FWD PG 15r": "reductant",
     "FWD PG 2r": "reductant",
     "FWD PG 19r": "reductant",

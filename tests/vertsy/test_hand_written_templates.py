@@ -565,6 +565,17 @@ ADDING_PROTECTING_GROUPS = frozenset(
         "PG 17r",
         "PG 18r",
         "PG 19r",
+        "PG 20r",
+        "PG 21r",
+        "PG 21br",
+        "PG 22ar",
+        "PG 22br",
+        "PG 23r",
+        "PG 24r",
+        "PG 25r",
+        "PG 26r",
+        "PG 27r",
+        "PG 27br",
     }
 )
 
@@ -2042,3 +2053,298 @@ def test_cpl1_and_wittig_retro_exclude_non_substrate_functional_groups() -> None
     assert not precursors("Hartenfeller 50a", "CCOC=C")
     assert not precursors("Hartenfeller 50d", "CCOC(C)=CC")
     assert not precursors("Hartenfeller 50d", "CCNC(C)=CC")
+
+
+def precursor_smiles(code: str, smiles: str) -> set[str]:
+    """Canonical precursor SMILES produced by applying one retro rule to `smiles`."""
+    from rdkit import Chem
+
+    outs = precursors(code, smiles)
+    assert outs, f"{code} did not fire on {smiles}"
+    return {Chem.CanonSmiles(without_maps(p)) for one in outs for p in one.split(" + ")}
+
+
+def test_wave1_acylation_alkylation_snar_and_sulfonyl_templates() -> None:
+    """Wave 1 additions: primary/specialized amides, N/O-alkylation, SNAr, carbamates/ureas, sulfonyls."""
+    from rdkit import Chem
+
+    # Primary amide (acid + NH3, methyl/ethyl ester + NH3) and ethyl ester hydrazide
+    assert Chem.CanonSmiles("N") in precursor_smiles("Cpl 1c", "NC(=O)c1ccccc1")
+    assert Chem.CanonSmiles("COC(=O)c1ccccc1") in precursor_smiles(
+        "Cpl 2c", "NC(=O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CCOC(=O)c1ccccc1") in precursor_smiles(
+        "Cpl 2d", "NC(=O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CCOC(=O)c1ccccc1") in precursor_smiles(
+        "Cpl 2b", "CCNC(=O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CCOC(=O)c1ccccc1") in precursor_smiles(
+        "MC 52b", "NNC(=O)c1ccccc1"
+    )
+
+    # Specialized DCC couplings: Weinreb amide, N-acylsulfonamide, diacylhydrazine, O-alkylhydroxamate
+    assert Chem.CanonSmiles("CNOC") in precursor_smiles("Cpl 3", "CON(C)C(=O)c1ccccc1")
+    assert Chem.CanonSmiles("CS(=O)(=O)N") in precursor_smiles(
+        "Cpl 4", "CS(=O)(=O)NC(=O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CC(=O)NN") in precursor_smiles(
+        "Cpl 5", "CC(=O)NNC(=O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CON") in precursor_smiles("Cpl 6", "CONC(=O)c1ccccc1")
+
+    # Phenol O-methylation, secondary-halide aryl ether (sparing chromans), N-methylation, aniline alkylation
+    assert Chem.CanonSmiles("CI") in precursor_smiles("MC 58f", "COc1ccccc1")
+    assert Chem.CanonSmiles("CC(C)Br") in precursor_smiles(
+        "Hartenfeller 29h", "CC(C)Oc1ccccc1"
+    )
+    assert not precursors("Hartenfeller 29h", "CC1CCc2ccccc2O1")  # ring C-O spared
+    assert Chem.CanonSmiles("CI") in precursor_smiles("MC 106c", "CN(CC)CC")
+    assert Chem.CanonSmiles("Nc1ccccc1") in precursor_smiles("iSCB 65e", "CCCNc1ccccc1")
+    assert not precursors("iSCB 65e", "c1ccc2c(c1)NCC2")  # indoline ring C-N spared
+
+    # Mesylate/tosylate alkylations and epoxide ring-opening (sparing cyclic amino alcohols)
+    assert Chem.CanonSmiles("CCCOS(C)(=O)=O") in precursor_smiles("MC 77c", "CCCN(C)CC")
+    assert Chem.CanonSmiles("CCCOS(C)(=O)=O") in precursor_smiles(
+        "MC 77e", "CCCOc1ccccc1"
+    )
+    assert not precursors("MC 77e", "c1ccc2c(c1)OCC2"), "ring C-O must not break"
+    assert Chem.CanonSmiles("CC1CO1") in precursor_smiles("MC 113a", "CC(O)CNCC")
+    assert Chem.CanonSmiles("CC1CO1") in precursor_smiles("MC 113b", "CC(O)CN(C)CC")
+    assert not precursors("MC 113b", "OC1CCCN(C)C1")  # cyclic amino alcohol spared
+
+    # Formaldehyde N-methylation and aryl-ketone / ammonia reductive aminations
+    assert Chem.CanonSmiles("C=O") in precursor_smiles("MC 25c", "CNCC")
+    assert Chem.CanonSmiles("C=O") in precursor_smiles("MC 26b", "CCN(C)CC")
+    assert Chem.CanonSmiles("N") in precursor_smiles("MC 25d", "CC(N)c1ccccc1")
+    assert Chem.CanonSmiles("CC(=O)c1ccccc1") in precursor_smiles(
+        "MC 25e", "CC(NCC)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CC(=O)c1ccccc1") in precursor_smiles(
+        "MC 26c", "CC(N(C)C)c1ccccc1"
+    )
+
+    # Broadened SNAr (para-azine O, nitro/cyano O/N, and azole SNAr)
+    assert Chem.CanonSmiles("Clc1ccncc1") in precursor_smiles("MC 1d", "CCOc1ccncc1")
+    assert Chem.CanonSmiles("Fc1ccc([N+](=O)[O-])cc1") in precursor_smiles(
+        "MC 114c", "O=[N+]([O-])c1ccc(Oc2ccccc2)cc1"
+    )
+    assert Chem.CanonSmiles("Fc1ccc(C#N)cc1") in precursor_smiles(
+        "MC 76g", "CCNc1ccc(C#N)cc1"
+    )
+    assert Chem.CanonSmiles("Fc1ccc(C#N)cc1") in precursor_smiles(
+        "MC 115k", "N#Cc1ccc(-n2cccn2)cc1"
+    )
+
+    # Carbamates (aryl/methyl/ethyl) and phenyl-carbamate ureas (tetrasubstituted included)
+    assert Chem.CanonSmiles("O=C(Cl)Oc1ccccc1") in precursor_smiles(
+        "MC 116a", "O=C(Nc1ccccc1)Oc1ccccc1"
+    )
+    assert Chem.CanonSmiles("COC(=O)Cl") in precursor_smiles("MC 116c", "CCNC(=O)OC")
+    assert Chem.CanonSmiles("O=C(Nc1ccccc1)Oc1ccccc1") in precursor_smiles(
+        "MC 117b", "CCN(C)C(=O)Nc1ccccc1"
+    )
+
+    # Aryl triflate (Tf2O), chlorosulfonation, azole N-sulfonylation, diaryl thioether, isothiocyanate
+    assert Chem.CanonSmiles("O=S(=O)(OS(=O)(=O)C(F)(F)F)C(F)(F)F") in precursor_smiles(
+        "MC 73b", "O=S(=O)(Oc1ccccc1)C(F)(F)F"
+    )
+    assert Chem.CanonSmiles("O=S(=O)(O)Cl") in precursor_smiles(
+        "MC 118", "O=S(=O)(Cl)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("c1ccc2[nH]ccc2c1") in precursor_smiles(
+        "MC 119", "CS(=O)(=O)n1ccc2ccccc21"
+    )
+    assert Chem.CanonSmiles("Sc1ccccc1") in precursor_smiles(
+        "MC 64e", "c1ccc(Sc2ccncc2)cc1"
+    )
+    assert not precursors("MC 64e", "c1ccc2c(c1)sc1ccccc21")  # dibenzothiophene spared
+    assert Chem.CanonSmiles("S=C(Cl)Cl") in precursor_smiles("MC 120", "S=C=Nc1ccccc1")
+
+
+def test_wave2_redox_dibal_weinreb_and_high_fanout_templates() -> None:
+    """Wave 2 additions: borane/DIBAL/oxime/alkyne reductions, oxidations, Weinreb, deoxygenation."""
+    from rdkit import Chem
+
+    # Tier 1: borane acid reduction, alkyne full hydrogenation, azine N-oxide, aldehyde oxidation
+    assert Chem.CanonSmiles("O=C(O)c1ccccc1") in precursor_smiles(
+        "MC 121", "OCc1ccccc1"
+    )
+    assert Chem.CanonSmiles("B") in precursor_smiles("MC 121", "OCc1ccccc1")
+    assert Chem.CanonSmiles("C#Cc1ccccc1") in precursor_smiles("MC 79b", "CCc1ccccc1")
+    assert not precursors("MC 79b", "C1CCCC1")  # cyclic C-C spared
+    assert Chem.CanonSmiles("c1ccncc1") in precursor_smiles("MC 67b", "[O-][n+]1ccccc1")
+    assert Chem.CanonSmiles("O=Cc1ccccc1") in precursor_smiles(
+        "MC 122", "O=C(O)c1ccccc1"
+    )
+
+    # Tier 2: DIBAL-H reductions, Weinreb + Grignard, oxime reduction, hydroboration-oxidation, phenol
+    assert Chem.CanonSmiles("CON(C)C(=O)c1ccccc1") in precursor_smiles(
+        "MC 123", "O=Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("CON(C)C(=O)c1ccccc1") in precursor_smiles(
+        "MC 124b", "CCC(=O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("Brc1ccccc1") in precursor_smiles(
+        "MC 124e", "CC(=O)c1ccccc1"
+    )
+    assert not precursors("MC 124b", "O=C1CCCCC1")  # cyclic ketone spared
+    assert Chem.CanonSmiles("COC(=O)c1ccccc1") in precursor_smiles(
+        "MC 125a", "O=Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("CCOC(=O)c1ccccc1") in precursor_smiles(
+        "MC 125b", "O=Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("N#Cc1ccccc1") in precursor_smiles("MC 126", "O=Cc1ccccc1")
+    assert Chem.CanonSmiles("CC(=NO)c1ccccc1") in precursor_smiles(
+        "MC 127a", "CC(N)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("ON=Cc1ccccc1") in precursor_smiles("MC 127b", "NCc1ccccc1")
+    assert Chem.CanonSmiles("O=Nc1ccccc1") not in precursor_smiles(
+        "MC 127b", "NCc1ccccc1"
+    )
+    assert Chem.CanonSmiles("C=Cc1ccccc1") in precursor_smiles("MC 128", "OCCc1ccccc1")
+    assert Chem.CanonSmiles("Nc1ccccc1") in precursor_smiles("MC 129", "Oc1ccccc1")
+
+    # Tier 3 (high retro fan-out): Wolff-Kishner benzylic deoxygenation, azine hydrodehalogenation
+    assert Chem.CanonSmiles("CC(=O)c1ccccc1") in precursor_smiles(
+        "MC 130", "CCc1ccccc1"
+    )
+    assert Chem.CanonSmiles("NN") in precursor_smiles("MC 130", "CCc1ccccc1")
+    assert Chem.CanonSmiles("Clc1ccccn1") in precursor_smiles("MC 131a", "c1ccncc1")
+    assert Chem.CanonSmiles("Brc1ccccn1") in precursor_smiles("MC 131b", "c1ccncc1")
+    assert not precursors("MC 131a", "c1ccccc1")  # bare benzene spared
+
+
+def test_wave3_suzuki_grignard_condensation_and_heterocycle_templates() -> None:
+    """Wave 3 additions: direct Bpin/OTf/vinyl/cyclopropyl Suzuki, aldol/Knoevenagel, heterocycles."""
+    from rdkit import Chem
+
+    # Direct Bpin, Ar-OTf, vinyl, and cyclopropyl Suzuki
+    assert Chem.CanonSmiles("CC1(C)OB(c2ccccc2)OC1(C)C") in precursor_smiles(
+        "MC 132b", "c1ccc(-c2ccncc2)cc1"
+    )
+    assert Chem.CanonSmiles("O=S(=O)(Oc1ccncc1)C(F)(F)F") in precursor_smiles(
+        "MC 133a", "c1ccc(-c2ccncc2)cc1"
+    )
+    assert Chem.CanonSmiles("CC1(C)OB(c2ccccc2)OC1(C)C") in precursor_smiles(
+        "MC 133b", "c1ccc(-c2ccncc2)cc1"
+    )
+    assert Chem.CanonSmiles("C=CB(O)O") in precursor_smiles("MC 134b", "C=Cc1ccccc1")
+    assert Chem.CanonSmiles("C=CB1OC(C)(C)C(C)(C)O1") in precursor_smiles(
+        "MC 134e", "C=Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("OB(O)C1CC1") in precursor_smiles(
+        "MC 135b", "c1cc(C2CC2)ccn1"
+    )
+
+    # Cyanation of Ms/Ts, alkyl Grignard on aryl carbonyl, Claisen-Schmidt, Knoevenagel
+    assert Chem.CanonSmiles("CCCOS(C)(=O)=O") in precursor_smiles("MC 47d", "CCCC#N")
+    assert Chem.CanonSmiles("O=Cc1ccccc1") in precursor_smiles(
+        "MC 66f", "CC(O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("O=Cc1ccccc1") in precursor_smiles(
+        "MC 137", "O=C(C=Cc1ccccc1)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("COC(=O)CC(=O)OC") in precursor_smiles(
+        "MC 138a", "COC(=O)C(=Cc1ccccc1)C(=O)OC"
+    )
+    assert Chem.CanonSmiles("CCOC(=O)CC#N") in precursor_smiles(
+        "MC 138b", "CCOC(=O)C(C#N)=Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("O=C1CSC(=O)N1") in precursor_smiles(
+        "MC 138c", "O=C1NC(=O)C(=Cc2ccccc2)S1"
+    )
+
+    # Classic heterocycles: 1H-tetrazole, 1,2,4- & 1,3,4-oxadiazoles, imidazo[1,2-a]azine,
+    # 2-aminothiazole, oxazole, enaminone pyrazoles, 3-aminoindazole
+    assert Chem.CanonSmiles("N#Cc1ccccc1") in precursor_smiles(
+        "MC 139", "c1ccc(-c2nnn[nH]2)cc1"
+    )
+    assert Chem.CanonSmiles("NC(=NO)c1ccccc1") in precursor_smiles(
+        "MC 140a", "c1ccc(-c2nc(-c3ccncc3)on2)cc1"
+    )
+    assert Chem.CanonSmiles("N#Cc1ccccc1") in precursor_smiles(
+        "MC 140b", "NC(=NO)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("N#Cc1ccccc1") in precursor_smiles(
+        "Hartenfeller 28", "c1ccc(-c2nc(-c3ccncc3)on2)cc1"
+    )
+    assert Chem.CanonSmiles("O=C(NNC(=O)c1ccccc1)c1ccncc1") in precursor_smiles(
+        "MC 141", "c1ccc(-c2nnc(-c3ccncc3)o2)cc1"
+    )
+    assert Chem.CanonSmiles("Nc1ccccn1") in precursor_smiles(
+        "MC 142b", "Cc1cn2ccccc2n1"
+    )
+    assert Chem.CanonSmiles("NC(N)=S") in precursor_smiles("MC 143b", "Cc1csc(N)n1")
+    assert Chem.CanonSmiles("NC(=O)c1ccccc1") in precursor_smiles(
+        "MC 144b", "Cc1coc(-c2ccccc2)n1"
+    )
+    assert Chem.CanonSmiles("CN(C)C=CC(=O)c1ccccc1") in precursor_smiles(
+        "MC 145a", "c1ccc(-c2ccn[nH]2)cc1"
+    )
+    assert Chem.CanonSmiles("CN(C)C=CC(=O)c1ccccc1") in precursor_smiles(
+        "MC 145c", "c1ccc(-c2cc[nH]n2)cc1"
+    )
+    assert Chem.CanonSmiles("N#Cc1ccccc1F") in precursor_smiles(
+        "MC 146a", "Nc1n[nH]c2ccccc12"
+    )
+
+
+def test_wave4_protecting_groups_and_fgi_templates() -> None:
+    """Wave 4 additions: TMS-alkyne, dioxolane, acetals, MOM, azole Boc/THP/Ts, and FGIs."""
+    from rdkit import Chem
+
+    # Protecting groups: TMS-alkyne, dioxolane ketal/acetal, dialkyl acetals, MOM, azole Boc/THP/Ts
+    assert Chem.CanonSmiles("C#Cc1ccccc1") in precursor_smiles(
+        "PG 20", "C[Si](C)(C)C#Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("C[Si](C)(C)C#Cc1ccccc1") in precursor_smiles(
+        "PG 20r", "C#Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("CC(=O)c1ccccc1") in precursor_smiles(
+        "PG 21", "CC1(c2ccccc2)OCCO1"
+    )
+    assert Chem.CanonSmiles("CC1(c2ccccc2)OCCO1") in precursor_smiles(
+        "PG 21r", "CC(=O)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("c1ccc(C2OCCO2)cc1") in precursor_smiles(
+        "PG 21br", "O=Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("O=Cc1ccccc1") in precursor_smiles(
+        "PG 22a", "COC(OC)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CCOC(OCC)c1ccccc1") in precursor_smiles(
+        "PG 22br", "O=Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("COCCl") in precursor_smiles("PG 23", "COCOc1ccccc1")
+    assert Chem.CanonSmiles("COCOc1ccccc1") in precursor_smiles("PG 23r", "Oc1ccccc1")
+    assert Chem.CanonSmiles("c1ccc2[nH]ccc2c1") in precursor_smiles(
+        "PG 24", "CC(C)(C)OC(=O)n1ccc2ccccc21"
+    )
+    assert Chem.CanonSmiles("CC(C)(C)OC(=O)n1ccc2ccccc21") in precursor_smiles(
+        "PG 24r", "c1ccc2[nH]ccc2c1"
+    )
+    assert Chem.CanonSmiles("C1=COCCC1") in precursor_smiles(
+        "PG 25", "c1ccn(C2CCCCO2)n1"
+    )
+    assert Chem.CanonSmiles("c1ccn(C2CCCCO2)n1") in precursor_smiles(
+        "PG 25r", "c1cc[nH]n1"
+    )
+    assert Chem.CanonSmiles("CCNC(=O)OCC") in precursor_smiles("PG 26r", "CCN")
+    assert Chem.CanonSmiles("Cc1ccc(S(=O)(=O)n2ccc3ccccc32)cc1") in precursor_smiles(
+        "PG 27r", "c1ccc2[nH]ccc2c1"
+    )
+
+    # Practical FGIs: Finkelstein, benzylic 2deg chloride, nitroalkane, arylhydrazine, cyanamide, oxime->nitrile
+    assert Chem.CanonSmiles("CCCCl") in precursor_smiles("MC 147", "CCCI")
+    assert Chem.CanonSmiles("CC(O)c1ccccc1") in precursor_smiles(
+        "FGI 4d", "CC(Cl)c1ccccc1"
+    )
+    assert Chem.CanonSmiles("CC[N+](=O)[O-]") in precursor_smiles("MC 148", "CCN")
+    assert Chem.CanonSmiles("Nc1ccccc1") in precursor_smiles("MC 149", "NNc1ccccc1")
+    assert Chem.CanonSmiles("BrC#N") in precursor_smiles("MC 150", "CCN(CC)C#N")
+    assert Chem.CanonSmiles("O=Cc1ccccc1") not in precursor_smiles(
+        "MC 151", "N#Cc1ccccc1"
+    )
+    assert Chem.CanonSmiles("ON=Cc1ccccc1") in precursor_smiles("MC 151", "N#Cc1ccccc1")

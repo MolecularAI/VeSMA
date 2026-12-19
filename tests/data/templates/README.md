@@ -5,17 +5,17 @@ and is verified by `tests/vertsy/test_hand_written_templates.py`,
 
 ## Current Layout: Three Synthesis-Affordability Tiers + Protecting Groups
 
-All 501 hand-authored retro templates are partitioned by **synthesis affordability** (how robust,
+All 657 hand-authored retro templates are partitioned by **synthesis affordability** (how robust,
 walk-up, and automatable the chemistry is) into three retro CSVs plus an orthogonal
 protecting-group toggle, paired with one unified balanced forward table (`templates-forward.csv`):
 
 | File | Rules | Scope & chemical criteria |
 | --- | ---: | --- |
-| `templates-tier1-robust.csv` | 132 | **Walk-up / parallel synthesis**: highest-reliability medicinal-chemistry reactions (consistent with Brown & Boström, *J. Med. Chem.* 2016) — amide, sulfonamide, urea, thiourea, and ester couplings; Suzuki-Miyaura cross-coupling; SNAr; Williamson ether & thioether synthesis; aldehyde/ketone reductive amination; CuAAC click; ester/amide/nitrile hydrolysis; nitro reduction; NaBH4 ketone/aldehyde reduction; simple halogenation/alcohol FGIs. Suitable for fast, PG-free screens of large virtual libraries. |
-| `templates-tier2-standard.csv` | 276 | **Standard bench medchem**: condition- or substrate-sensitive reactions requiring routine optimisation — Buchwald-Hartwig amination, Sonogashira, Heck, Negishi, Stille, Miyaura borylation, Grignard additions, Wittig/HWE olefinations (including intramolecular Wittig `MC 112a-c`), Mitsunobu, LiAlH4/DIBAL reductions, Swern/Dess-Martin/Jones/hypochlorite oxidations, Friedel-Crafts, Sandmeyer, heterocycle condensations, intramolecular ring closures, phosphonates, and onium salts. |
-| `templates-tier3-exotic.csv` | 59 | **Specialist / exotic**: demanding conditions, specialised reagents/stocks, or narrow substrate classes — macrocyclisations (`Mac 1`-`Mac 6`), intramolecular Friedel-Crafts (`MC 91`-`MC 92`), directed ortho-metalation (`MC 97`), Minisci (`MC 28`), Balz-Schiemann (`MC 10`), aryl stannylation (`MC 19`), decarboxylation (`MC 93`, `Hartenfeller 53`), benzylic hydrogenolysis (`MC 89`), azomethine ylide cycloaddition (`Cyc 1`, `Cyc 1b`), nitrosation (`MC 81`), Ellman sulfinamide (`MC 63`), organoselenium (`Se 1`-`Se 6`, paired with `stock-selenium.smi`), carbohydrate glycosylations (`Gly 1`, `MC 59`, `FGI 7`), and phosphine/phosphoramidite ligand chemistry (`P 3`, `P 5`). |
-| `templates-protecting-groups.csv` | 34 | **Orthogonal protecting-group toggle**: 17 protect/deprotect pairs (`PG 1`-`PG 19`, `PG *r`). Included by default in `medchem` and `full` presets; omitted in `parallel` for PG-free fast screens. |
-| `templates-forward.csv` | 325 | **Unified balanced forward table** covering **501 / 501 (100%)** of the authored retro templates (28 unimolecular + 297 multi-component, plus 10 destructive degradation rows and 1 competing-reaction row). |
+| `templates-tier1-robust.csv` | 210 | **Walk-up / parallel synthesis**: highest-reliability medicinal-chemistry reactions (consistent with Brown & Boström, *J. Med. Chem.* 2016) — amide, primary/Weinreb/acylsulfonamide/hydrazide/hydroxamate, sulfonamide, carbamate, urea (isocyanate and phenyl carbamate), thiourea, and ester couplings; Suzuki-Miyaura cross-coupling (boronic acids, direct pinacol boronates `MC 132a-c`, and vinyl boronates `MC 134a-f`); broadened SNAr (amine, alcohol/phenol, thiol, and azole onto azines and nitro/cyano/carbonyl benzenes); Williamson ether & thioether synthesis; mesylate/tosylate alkylations & cyanations (`MC 47d/e`) and epoxide openings; aldehyde/ketone/formaldehyde reductive amination; CuAAC click; ester/amide/nitrile hydrolysis; nitro reduction; NaBH4 ketone/aldehyde and borane acid (`MC 121`) reductions; alkene/alkyne hydrogenation (`MC 79`, `MC 79b`); azine N-oxidation (`MC 67b`) and aldehyde oxidation (`MC 122`); simple halogenation/Finkelstein/alcohol FGIs (`FGI 4d`, `MC 147`). Suitable for fast, PG-free screens of large virtual libraries. |
+| `templates-tier2-standard.csv` | 333 | **Standard bench medchem**: condition- or substrate-sensitive reactions requiring routine optimisation — Buchwald-Hartwig amination, Sonogashira, Heck, Negishi, Stille, Miyaura borylation, aryl-triflate & cyclopropyl Suzuki (`MC 133a/b`, `MC 135a-c`), diaryl thioether coupling, Grignard additions (alkyl/aryl on aliphatic & aryl carbonyls `MC 66d-f` and Weinreb ketones `MC 124a-f`), Wittig/HWE/Claisen-Schmidt/Knoevenagel olefinations (`MC 112a-c`, `MC 137`, `MC 138a-c`), Mitsunobu, LiAlH4 (including oxime reduction `MC 127a/b`) and DIBAL-H reductions (`MC 123`, `MC 125a/b`, `MC 126`), nitroalkane reduction (`MC 148`), hydroboration-oxidation (`MC 128`), Swern/Dess-Martin/Jones/hypochlorite oxidations, Friedel-Crafts, chlorosulfonation (`MC 118`), azole N-sulfonylation (`MC 119`), aryl triflation (`MC 73b`), aryl isothiocyanates (`MC 120`), secondary cyanamides (`MC 150`), aldoxime dehydration (`MC 151`), Sandmeyer, aryl hydrazines (`MC 149`) & diazonium phenol hydrolysis (`MC 129`), classic heterocycles (1H-tetrazole `MC 139`, 1,2,4- & 1,3,4-oxadiazoles `MC 140a/b`/`MC 141`, imidazo[1,2-a]azines `MC 142a-d`, 2-aminothiazoles `MC 143a-d`, oxazoles `MC 144a/b`, enaminone pyrazoles `MC 145a-c`, 3-aminoindazoles `MC 146a/b`), intramolecular ring closures, phosphonates, and onium salts. |
+| `templates-tier3-exotic.csv` | 62 | **Specialist / exotic**: demanding conditions, specialised reagents/stocks, high retro fan-out, or narrow substrate classes — macrocyclisations (`Mac 1`-`Mac 6`), intramolecular Friedel-Crafts (`MC 91`-`MC 92`), directed ortho-metalation (`MC 97`), Minisci (`MC 28`), Balz-Schiemann (`MC 10`), aryl stannylation (`MC 19`), decarboxylation (`MC 93`, `Hartenfeller 53`), benzylic hydrogenolysis (`MC 89`), Wolff-Kishner benzylic deoxygenation (`MC 130`, high retro fan-out), azine hydrodehalogenation (`MC 131a/b`, high retro fan-out), azomethine ylide cycloaddition (`Cyc 1`, `Cyc 1b`), nitrosation (`MC 81`), Ellman sulfinamide (`MC 63`), organoselenium (`Se 1`-`Se 6`, paired with `stock-selenium.smi`), carbohydrate glycosylations (`Gly 1`, `MC 59`, `FGI 7`), and phosphine/phosphoramidite ligand chemistry (`P 3`, `P 5`). |
+| `templates-protecting-groups.csv` | 52 | **Orthogonal protecting-group toggle**: protect/deprotect pairs (`PG 1`-`PG 27`, `PG *r`) covering amine/azole Boc, Cbz, Fmoc, ethyl carbamate, Phth, Ts/PhSO2, acetamide, TFA, Bn, and THP; alcohol/phenol silyl, THP, trityl/DMT, MOM, acetate, and Bn; diol benzylidene/acetonide; carbonyl 1,3-dioxolane and dimethyl/diethyl acetals; and terminal-alkyne TMS (`PG 20`/`PG 20r`). Included by default in `medchem` and `full` presets; omitted in `parallel` for PG-free fast screens. |
+| `templates-forward.csv` | 425 | **Unified balanced forward table** covering **657 / 657 (100%)** of the authored retro templates (34 unimolecular + 391 multi-component, plus 10 destructive degradation rows and 1 competing-reaction row). |
 
 Every retro row retains its original `template_code` provenance prefix (`Hartenfeller`, `iSCB`,
 `MC`, `FGI`, `Cpl`, `Cyc`, `Mac`, `N`, `S`, `P`, `Se`, `Gly`, `PG`) and AiZynthFinder-compatible
@@ -46,20 +46,20 @@ AOSTAR_HOST_STOCK=enamine,common-reagents,chelators,selenium,phosphorus
    (`deleted_lhs_indices == ()`), and every multi-component retro RHS explicitly groups its
    components `(A).(B)` vs `(A.B)`.
 2. **100% bidirectional forward/retro coverage with zero skips** (`test_forward_templates.py`):
-   every one of the 501 authored retro rules is linked from `templates-forward.csv` via `probes`
+   every one of the 657 authored retro rules is linked from `templates-forward.csv` via `probes`
    (semicolon-separated retro `template_code`s), and every linked `(forward, retro)` pair round-trips on
    concrete example SMILES stored in `templates-forward.csv` (`example_precursors`,
    `example_product`). Forward rows covering multiple reaction shapes store `;`-separated parallel
    examples so every linked retro rule matches at least one concrete example.
 3. **Exact heavy-atom, hydrogen, and formal-charge stoichiometry**: every forward rule is strictly
-   balanced with `IMPLICIT_REAGENTS = {}` (only the 7 genuine `H2`-gas reductions sit in
+   balanced with `IMPLICIT_REAGENTS = {}` (only the 9 genuine `H2`-gas reductions sit in
    `REDOX_HYDROGEN`). Commodity reagents required by balanced templates — including `HF`,
    `[BF4-]`, DAST, *tert*-butanesulfinyl chloride, and diethyl chlorophosphate — are stocked in
    `stock-common-reagents.smi` (no CAS numbers).
 4. **GPU-compatible flat SMARTS**: no rule contains SSSR primitives (`;R`, `;r`) or recursive SMARTS
    (`$(`), while bond-level `@` and `!@` are used freely via per-edge cycle membership.
 5. **Self-tested vetoes & zero self-veto collisions** (`templates-vetoes.csv`, `template-tags.csv`,
-   `test_filters.py`): all 61 flat-SMARTS veto rows (`B 1`-`B 61`) and 160 condition-tag entries
+   `test_filters.py`): all 66 flat-SMARTS veto rows (`B 1`-`B 66`) and 186 condition-tag entries
    (`palladium`, `strong-acid`, `carbanion`) carry both positive (`example_hit`) and decoy
    (`example_clear`) SMILES in `templates-vetoes.csv`, and an automated cross-check verifies that
    no veto accidentally condemns any in-scope rule's own clean example from `templates-forward.csv`.

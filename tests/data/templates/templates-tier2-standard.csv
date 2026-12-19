@@ -56,7 +56,7 @@ Hartenfeller 26c,[s:3]1:[c:4]:[c:5]:[c:1]2:[c:2]:1:[c:6]:[c:7]:[c:8]:[c:9]:2>>([
 Hartenfeller 27a,[n:3]1:[c:4]:[c:5]:[c:1]2:[c:2]:1:[c:6]:[c:7]:[c:8]:[c:9]:2>>([c:1]1(-[Cl]):[c:2](-[N:3]):[c:6]:[c:7]:[c:8]:[c:9]:1).([C:5]#[C:4]),Indole (Cl)
 Hartenfeller 27b,[n:3]1:[c:4]:[c:5]:[c:1]2:[c:2]:1:[c:6]:[c:7]:[c:8]:[c:9]:2>>([c:1]1(-[Br]):[c:2](-[N:3]):[c:6]:[c:7]:[c:8]:[c:9]:1).([C:5]#[C:4]),Indole (Br)
 Hartenfeller 27c,[n:3]1:[c:4]:[c:5]:[c:1]2:[c:2]:1:[c:6]:[c:7]:[c:8]:[c:9]:2>>([c:1]1(-[I]):[c:2](-[N:3]):[c:6]:[c:7]:[c:8]:[c:9]:1).([C:5]#[C:4]),Indole (I)
-Hartenfeller 28,[C:6]-[c:5]1:[n:4]:[o:3]:[c:2](-[C:1]):[n:7]1>>([C:6]-[C:5]#[N:4]).([C:1]-[C:2](=O)[OH:3]).([NH2:7]-[OH]),Oxadiazole
+Hartenfeller 28,[#6:6]-[c:5]1:[n:4]:[o:3]:[c:2](-[#6:1]):[n:7]1>>([#6:6]-[C:5]#[N:4]).([#6:1]-[C:2](=O)[OH:3]).([NH2:7]-[OH]),Oxadiazole
 Hartenfeller 32a,[N:13]1-[CH2:14]-[CH2:15]-[C:10](=[CH:11]-[CH2:12]1)-[c:1]2:[c:9]:[nH:8]:[c:7]3:[c:6]:[c:5]:[c:4]:[c:3]:[c:2]23>>([c:3]1:[c:4]:[c:5]:[c:6]:[c:7]2:[nH:8]:[c:9]:[cH:1]:[c:2]12).(O=[C:10]1-[CH2:11]-[CH2:12]-[N:13]-[CH2:14]-[CH2:15]1),Piperidine indole (Unsubstituted N)
 Hartenfeller 32b,[N:13]1-[CH2:14]-[CH2:15]-[C:10](=[CH:11]-[CH2:12]1)-[c:1]2:[c:9]:[n:8](-[*:16]):[c:7]3:[c:6]:[c:5]:[c:4]:[c:3]:[c:2]23>>([c:3]1:[c:4]:[c:5]:[c:6]:[c:7]2:[n:8](-[*:16]):[c:9]:[cH:1]:[c:2]12).(O=[C:10]1-[CH2:11]-[CH2:12]-[N:13]-[CH2:14]-[CH2:15]1),Piperidine indole (Substituted N)
 Hartenfeller 33a,[c:2]-[CH3:1]>>([c:2]-[Cl]).([C:1]-[Br]).([Zn]),Negishi methyl (Cl)
@@ -275,3 +275,60 @@ P 2a,[c:1]-[P;D4:2](=[O:3])(-[O:4])-[O:5]>>([c:1]-[Cl]).([P:2](=[O:3])(-[O:4])-[
 P 2b,[c:1]-[P;D4:2](=[O:3])(-[O:4])-[O:5]>>([c:1]-[Br]).([P:2](=[O:3])(-[O:4])-[O:5]),"Aryl phosphonate (Hirao coupling, Br)"
 P 2c,[c:1]-[P;D4:2](=[O:3])(-[O:4])-[O:5]>>([c:1]-[I]).([P:2](=[O:3])(-[O:4])-[O:5]),"Aryl phosphonate (Hirao coupling, I)"
 P 4,[CX4:1]-[P;D4:2](=[O:3])(-[O:4])-[O:5]>>([CX4:1]-[Br]).([P;H0:2](-[O:3]CC)(-[O:4])-[O:5]),Alkyl phosphonate (Michaelis-Arbuzov from a trialkyl phosphite)
+Cpl 2b,[C:1](=[O:4])-!@[N:2]-[#6:3]>>([C:1](=[O:4])[O][CH2][CH3]).([N:2]-[#6:3]),Amide from ethyl ester (aminolysis)
+MC 73b,[c:1]-[O:2]-[S:3](=[O:4])(=[O:5])-[C:6](-[F:7])(-[F:8])-[F:9]>>([c:1]-[OH:2]).([O]=[S:3](=[O:4])(-[C:6](-[F:7])(-[F:8])-[F:9])-[O:5]-[S](=[O])(=[O])-[C](-[F])(-[F])-[F]),Aryl triflate from a phenol and triflic anhydride
+MC 118,[c:1]-[S:2](=[O:3])(=[O:4])-[Cl:5]>>([cH1:1]).([O]=[S:2](=[O:3])(-[OH:4])-[Cl:5]).(O=S(=O)(O)Cl),Aryl sulfonyl chloride by chlorosulfonation
+MC 119,[S:1](=[O:3])(=[O:4])-!@[n;H0;D3:2]1:[a:5]:[a:6]:[a:7]:[a:8]:1>>([S:1](=[O:3])(=[O:4])-[Cl]).([nH1;D2:2]1:[a:5]:[a:6]:[a:7]:[a:8]:1),N-sulfonylazole from a sulfonyl chloride and an azole
+MC 64d,[c:1]-!@[S;D2:2]-[c:3]>>([c:1]-[Cl]).([SH:2]-[c:3]),Diaryl thioether by S-arylation of a thiophenol (Cl)
+MC 64e,[c:1]-!@[S;D2:2]-[c:3]>>([c:1]-[Br]).([SH:2]-[c:3]),Diaryl thioether by S-arylation of a thiophenol (Br)
+MC 64f,[c:1]-!@[S;D2:2]-[c:3]>>([c:1]-[I]).([SH:2]-[c:3]),Diaryl thioether by S-arylation of a thiophenol (I)
+MC 120,[c:1]-[N;H0;D2:2]=[C:3]=[S:4]>>([c:1]-[NH2;D1:2]).([Cl]-[C:3](=[S:4])-[Cl]),Aryl isothiocyanate from an aniline and thiophosgene
+MC 123,[#6:3]-[CH1:1]=[O:2]>>([#6:3]-[C:1](=[O:2])-[N](-[CH3])-[O]-[CH3]).(CC(C)C[AlH]CC(C)C).(O),Aldehyde by DIBAL-H reduction of a Weinreb amide
+MC 124a,[#6:1]-[C:2](=[O:3])-!@[CX4:4]>>([#6:1]-[C:2](=[O:3])-[N](-[CH3])-[O]-[CH3]).([CX4:4]-[Cl]).([Mg]).(O),Ketone by Grignard addition of an alkyl halide to a Weinreb amide (Cl)
+MC 124b,[#6:1]-[C:2](=[O:3])-!@[CX4:4]>>([#6:1]-[C:2](=[O:3])-[N](-[CH3])-[O]-[CH3]).([CX4:4]-[Br]).([Mg]).(O),Ketone by Grignard addition of an alkyl halide to a Weinreb amide (Br)
+MC 124c,[#6:1]-[C:2](=[O:3])-!@[CX4:4]>>([#6:1]-[C:2](=[O:3])-[N](-[CH3])-[O]-[CH3]).([CX4:4]-[I]).([Mg]).(O),Ketone by Grignard addition of an alkyl halide to a Weinreb amide (I)
+MC 124d,[#6:1]-[C:2](=[O:3])-!@[c:4]>>([#6:1]-[C:2](=[O:3])-[N](-[CH3])-[O]-[CH3]).([c:4]-[Cl]).([Mg]).(O),Ketone by Grignard addition of an aryl halide to a Weinreb amide (Cl)
+MC 124e,[#6:1]-[C:2](=[O:3])-!@[c:4]>>([#6:1]-[C:2](=[O:3])-[N](-[CH3])-[O]-[CH3]).([c:4]-[Br]).([Mg]).(O),Ketone by Grignard addition of an aryl halide to a Weinreb amide (Br)
+MC 124f,[#6:1]-[C:2](=[O:3])-!@[c:4]>>([#6:1]-[C:2](=[O:3])-[N](-[CH3])-[O]-[CH3]).([c:4]-[I]).([Mg]).(O),Ketone by Grignard addition of an aryl halide to a Weinreb amide (I)
+MC 125a,[#6:3]-[CH1:1]=[O:2]>>([#6:3]-[C:1](=[O:2])-[O][CH3]).(CC(C)C[AlH]CC(C)C).(O),Aldehyde by DIBAL-H reduction of a methyl ester
+MC 125b,[#6:3]-[CH1:1]=[O:2]>>([#6:3]-[C:1](=[O:2])-[O][CH2][CH3]).(CC(C)C[AlH]CC(C)C).(O),Aldehyde by DIBAL-H reduction of an ethyl ester
+MC 126,[#6:3]-[CH1:1]=[O:2]>>([#6:3]-[C:1]#[N]).(CC(C)C[AlH]CC(C)C).([OH2:2]).(O),Aldehyde by DIBAL-H reduction of a nitrile
+MC 127a,[#6:3]-[CH1;D3:1](-[#6:4])-[NH2;D1:2]>>([#6:3]-[C:1](-[#6:4])=[N:2]-[OH]).([AlH4-]),Primary amine by reduction of a ketoxime
+MC 127b,[#6:3]-[CH2;D2:1]-[NH2;D1:2]>>([#6:3]-[CH1:1]=[N:2]-[OH]).([AlH4-]),Primary amine by reduction of an aldoxime
+MC 128,[#6:3]-[CH2;D2:1]-[CH2;D2:2]-[OH:4]>>([#6:3]-[CH1:1]=[CH2:2]).(CC1(C)OBOC1(C)C).([OH:4]O),Primary alcohol by hydroboration-oxidation of a terminal alkene
+MC 129,[c:1]-[OH:2]>>([c:1]-[NH2]).([OH:2]N=O),Phenol from an aniline via diazonium hydrolysis
+MC 133a,[c:1]-!@[c:2]>>([c:2]-OS(=O)(=O)C(F)(F)F).([c:1]-B(O)O).(O),Suzuki coupling of an aryl triflate with a boronic acid
+MC 133b,[c:1]-!@[c:2]>>([c:2]-OS(=O)(=O)C(F)(F)F).([c:1]-B1OC(C)(C)C(C)(C)O1).(O),Suzuki coupling of an aryl triflate with a pinacol boronate
+MC 135a,[c:1]-!@[CH1:2]1-[CH2:3]-[CH2:4]-1>>([c:1]-[Cl]).([CH1:2]1(-B(O)O)-[CH2:3]-[CH2:4]-1).(O),Suzuki cyclopropylation with cyclopropylboronic acid (Cl)
+MC 135b,[c:1]-!@[CH1:2]1-[CH2:3]-[CH2:4]-1>>([c:1]-[Br]).([CH1:2]1(-B(O)O)-[CH2:3]-[CH2:4]-1).(O),Suzuki cyclopropylation with cyclopropylboronic acid (Br)
+MC 135c,[c:1]-!@[CH1:2]1-[CH2:3]-[CH2:4]-1>>([c:1]-[I]).([CH1:2]1(-B(O)O)-[CH2:3]-[CH2:4]-1).(O),Suzuki cyclopropylation with cyclopropylboronic acid (I)
+MC 66d,[c:1]-[C:2](-[OH:3])-!@[CX4:4]>>([c:1]-[C:2]=[O:3]).([CX4:4]-[Cl]).([Mg]).(O),Alcohol by addition of an alkyl Grignard to an aryl carbonyl (Cl)
+MC 66e,[c:1]-[C:2](-[OH:3])-!@[CX4:4]>>([c:1]-[C:2]=[O:3]).([CX4:4]-[Br]).([Mg]).(O),Alcohol by addition of an alkyl Grignard to an aryl carbonyl (Br)
+MC 66f,[c:1]-[C:2](-[OH:3])-!@[CX4:4]>>([c:1]-[C:2]=[O:3]).([CX4:4]-[I]).([Mg]).(O),Alcohol by addition of an alkyl Grignard to an aryl carbonyl (I)
+MC 137,[c:1]-[CH1:2]=[CH1:3]-[C:4](=[O:5])-[#6:6]>>([c:1]-[CH1:2]=[O]).([CH3:3]-[C:4](=[O:5])-[#6:6]),"Alpha,beta-unsaturated ketone by Claisen-Schmidt aldol condensation"
+MC 138a,[c:1]-[CH1:2]=[C;H0:3](-[C:4]=[O:5])-[C:6]=[O:7]>>([c:1]-[CH1:2]=[O]).([CH2:3](-[C:4]=[O:5])-[C:6]=[O:7]),"Knoevenagel condensation of an aryl aldehyde with a 1,3-dicarbonyl"
+MC 138b,[c:1]-[CH1:2]=[C;H0:3](-[C:4]#[N:5])-[C:6]=[O:7]>>([c:1]-[CH1:2]=[O]).([CH2:3](-[C:4]#[N:5])-[C:6]=[O:7]),Knoevenagel condensation of an aryl aldehyde with an alpha-cyano carbonyl
+MC 138c,[c:1]-[CH1:2]=[C;H0:3](-[S:4])-[C:5](=[O:6])-[N:7]>>([c:1]-[CH1:2]=[O]).([CH2:3](-[S:4])-[C:5](=[O:6])-[N:7]),Knoevenagel condensation of an aryl aldehyde with a thiazolidinedione or rhodanine
+MC 139,[#6:6]-[c:5]1:[n:4]:[n:1]:[n:2]:[nH1:3]:1>>([#6:6]-[C:5]#[N:4]).([N-;H0:1]=[N+;H0:2]=[N-;H0:3]).(Cl),5-substituted 1H-tetrazole from a nitrile and azide
+MC 140a,[#6:5]-[c:4]1:[n:3]:[c:1](-[#6:2]):[o:7]:[n:6]:1>>([#6:5]-[C:4](-[NH2:3])=[N:6]-[OH:7]).([#6:2]-[C:1](=[O])-[OH]),"1,2,4-oxadiazole from an amidoxime and a carboxylic acid"
+MC 140b,[#6:4]-[C:1](-[NH2;D1:3])=[N:2]-[OH:5]>>([#6:4]-[C:1]#[N:3]).([NH2:2]-[OH:5]),Amidoxime from a nitrile and hydroxylamine
+MC 141,[#6:2]-[c:1]1:[n:3]:[n:4]:[c:5](-[#6:7]):[o:6]:1>>[#6:2]-[C:1](=[O])-[NH1:3]-[NH1:4]-[C:5](=[O:6])-[#6:7],"1,3,4-oxadiazole by cyclodehydration of a diacylhydrazine"
+MC 142a,[c:4]12:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D3:5]:1:[cH1:1]:[c:2](-[#6:10]):[n;H0;D2:3]:2>>([#6:10]-[C:2](=[O])-[CH2:1]-[Cl]).([NH2;D1:3]-[c:4]1:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D2:5]:1),"Imidazo[1,2-a]azine from a 2-aminoazine and alpha-chloroketone (C3-H)"
+MC 142b,[c:4]12:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D3:5]:1:[cH1:1]:[c:2](-[#6:10]):[n;H0;D2:3]:2>>([#6:10]-[C:2](=[O])-[CH2:1]-[Br]).([NH2;D1:3]-[c:4]1:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D2:5]:1),"Imidazo[1,2-a]azine from a 2-aminoazine and alpha-bromoketone (C3-H)"
+MC 142c,[c:4]12:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D3:5]:1:[c:1](-[#6:11]):[c:2](-[#6:10]):[n;H0;D2:3]:2>>([#6:10]-[C:2](=[O])-[CH1:1](-[#6:11])-[Cl]).([NH2;D1:3]-[c:4]1:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D2:5]:1),"Imidazo[1,2-a]azine from a 2-aminoazine and internal alpha-chloroketone"
+MC 142d,[c:4]12:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D3:5]:1:[c:1](-[#6:11]):[c:2](-[#6:10]):[n;H0;D2:3]:2>>([#6:10]-[C:2](=[O])-[CH1:1](-[#6:11])-[Br]).([NH2;D1:3]-[c:4]1:[a:6]:[a:7]:[a:8]:[a:9]:[n;H0;D2:5]:1),"Imidazo[1,2-a]azine from a 2-aminoazine and internal alpha-bromoketone"
+MC 143a,"[N;H1,H2:3]-[c:4]1:[n:5]:[c:2](-[#6:7]):[cH1:1]:[s:6]:1>>([#6:7]-[C:2](=[O])-[CH2:1]-[Cl]).([N:3]-[C:4](-[NH2:5])=[S:6])",2-aminothiazole from a thiourea and alpha-chloroketone (C5-H)
+MC 143b,"[N;H1,H2:3]-[c:4]1:[n:5]:[c:2](-[#6:7]):[cH1:1]:[s:6]:1>>([#6:7]-[C:2](=[O])-[CH2:1]-[Br]).([N:3]-[C:4](-[NH2:5])=[S:6])",2-aminothiazole from a thiourea and alpha-bromoketone (C5-H)
+MC 143c,"[N;H1,H2:3]-[c:4]1:[n:5]:[c:2](-[#6:7]):[c:1](-[#6:8]):[s:6]:1>>([#6:7]-[C:2](=[O])-[CH1:1](-[#6:8])-[Cl]).([N:3]-[C:4](-[NH2:5])=[S:6])",2-aminothiazole from a thiourea and internal alpha-chloroketone
+MC 143d,"[N;H1,H2:3]-[c:4]1:[n:5]:[c:2](-[#6:7]):[c:1](-[#6:8]):[s:6]:1>>([#6:7]-[C:2](=[O])-[CH1:1](-[#6:8])-[Br]).([N:3]-[C:4](-[NH2:5])=[S:6])",2-aminothiazole from a thiourea and internal alpha-bromoketone
+MC 144a,[#6:6]-[c:4]1:[n:3]:[c:2](-[#6:7]):[cH1:1]:[o:5]:1>>([#6:7]-[C:2](=[O])-[CH2:1]-[Cl]).([#6:6]-[C:4](=[O:5])-[NH2:3]),Oxazole from a primary amide and alpha-chloroketone
+MC 144b,[#6:6]-[c:4]1:[n:3]:[c:2](-[#6:7]):[cH1:1]:[o:5]:1>>([#6:7]-[C:2](=[O])-[CH2:1]-[Br]).([#6:6]-[C:4](=[O:5])-[NH2:3]),Oxazole from a primary amide and alpha-bromoketone
+MC 145a,[#6:4]-[c:3]1:[c:2]:[cH1:1]:[n;H0:6]:[nH1:5]:1>>([CH3]-[N](-[CH3])-[CH1:1]=[C:2]-[C:3](=[O])-[#6:4]).([NH2:5]-[NH2:6]),Pyrazole from an enaminone and hydrazine (5-substituted tautomer)
+MC 145b,[#6:4]-[c:3]1:[c:2]:[cH1:1]:[n;H0:6]:[n;H0:5](-[#6:7]):1>>([CH3]-[N](-[CH3])-[CH1:1]=[C:2]-[C:3](=[O])-[#6:4]).([NH1:5](-[#6:7])-[NH2:6]),N-substituted pyrazole from an enaminone and a monosubstituted hydrazine
+MC 145c,[#6:4]-[c:3]1:[c:2]:[cH1:1]:[nH1:6]:[n;H0:5]:1>>([CH3]-[N](-[CH3])-[CH1:1]=[C:2]-[C:3](=[O])-[#6:4]).([NH2:5]-[NH2:6]),Pyrazole from an enaminone and hydrazine (3-substituted tautomer)
+MC 146a,[NH2;D1:4]-[c:3]1:[c:2]2:[c:7]:[c:8]:[c:9]:[c:10]:[c:1]:2:[nH1:6]:[n:5]:1>>([F]-[c:1]1:[c:10]:[c:9]:[c:8]:[c:7]:[c:2]:1-[C:3]#[N:4]).([NH2:5]-[NH2:6]),3-aminoindazole from a 2-fluorobenzonitrile and hydrazine
+MC 146b,[NH2;D1:4]-[c:3]1:[c:2]2:[c:7]:[c:8]:[c:9]:[c:10]:[c:1]:2:[nH1:6]:[n:5]:1>>([Cl]-[c:1]1:[c:10]:[c:9]:[c:8]:[c:7]:[c:2]:1-[C:3]#[N:4]).([NH2:5]-[NH2:6]),3-aminoindazole from a 2-chlorobenzonitrile and hydrazine
+MC 148,[CX4:1]-[NH2;D1:2]>>([CX4:1]-[N+;H0:2](=O)[O-]).(Cl[Sn]Cl).(Cl[Sn]Cl).(Cl[Sn]Cl).(Cl).(Cl).(Cl).(O),Aliphatic primary amine by nitroalkane reduction
+MC 149,[c:1]-[NH1:2]-[NH2;D1:3]>>([c:1]-[NH2:2]).([O]=[N:3]-[OH]).(Cl[Sn]Cl).(Cl[Sn]Cl).(Cl).(Cl),Aryl hydrazine from an aniline by diazotization and tin(II) reduction
+MC 150,[CX4:1]-[N;H0;D3:2](-[CX4:3])-[C:4]#[N:5]>>([CX4:1]-[NH1:2]-[CX4:3]).([Br]-[C:4]#[N:5]),Secondary cyanamide from a secondary amine and cyanogen bromide
+MC 151,[#6:1]-[C:2]#[N:3]>>[#6:1]-[CH1:2]=[N:3]-[OH],Nitrile by dehydration of an aldoxime

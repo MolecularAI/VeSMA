@@ -88,6 +88,20 @@ palladium,MC 37b,Aryl aldehyde by formylation of an aryl halide (Br)
 palladium,MC 37c,Aryl aldehyde by formylation of an aryl halide (I)
 palladium,MC 55a,Pinacol boronate by Miyaura borylation (Cl)
 palladium,MC 55b,Pinacol boronate by Miyaura borylation (Br)
+palladium,MC 132a,Suzuki coupling with a pinacol boronate (Cl)
+palladium,MC 132b,Suzuki coupling with a pinacol boronate (Br)
+palladium,MC 132c,Suzuki coupling with a pinacol boronate (I)
+palladium,MC 133a,Suzuki coupling of an aryl triflate with a boronic acid
+palladium,MC 133b,Suzuki coupling of an aryl triflate with a pinacol boronate
+palladium,MC 134a,Suzuki vinylation with a vinylboronic acid (Cl)
+palladium,MC 134b,Suzuki vinylation with a vinylboronic acid (Br)
+palladium,MC 134c,Suzuki vinylation with a vinylboronic acid (I)
+palladium,MC 134d,Suzuki vinylation with a vinyl pinacol boronate (Cl)
+palladium,MC 134e,Suzuki vinylation with a vinyl pinacol boronate (Br)
+palladium,MC 134f,Suzuki vinylation with a vinyl pinacol boronate (I)
+palladium,MC 135a,Suzuki cyclopropylation with cyclopropylboronic acid (Cl)
+palladium,MC 135b,Suzuki cyclopropylation with cyclopropylboronic acid (Br)
+palladium,MC 135c,Suzuki cyclopropylation with cyclopropylboronic acid (I)
 palladium,Mac 3a,"Macrocyclic biaryl, intramolecular Suzuki (Cl)"
 palladium,Mac 3b,"Macrocyclic biaryl, intramolecular Suzuki (Br)"
 palladium,Mac 3c,"Macrocyclic biaryl, intramolecular Suzuki (I)"
@@ -122,6 +136,9 @@ strong-acid,MC 109d,"Bromoazine from the gamma ring-oxo 1,2-diazine (POBr3)"
 strong-acid,MC 109e,Bromoazine from the gamma hydroxy azine (POBr3)
 strong-acid,MC 109f,Bromoazine from the gamma ring-oxo azine (POBr3)
 strong-acid,MC 11,"Aryl nitrile from an aniline, Sandmeyer"
+strong-acid,MC 118,Aryl sulfonyl chloride by chlorosulfonation
+strong-acid,MC 129,Phenol from an aniline via diazonium hydrolysis
+strong-acid,MC 149,Aryl hydrazine from an aniline by diazotization and tin(II) reduction
 strong-acid,MC 15,Aryl ketone by Friedel-Crafts acylation
 strong-acid,MC 32,Imidate from a nitrile and an alcohol (Pinner)
 strong-acid,MC 42,Nitroarene by electrophilic aromatic nitration
@@ -156,6 +173,15 @@ carbanion,Hartenfeller 45c,Grignard alcohol (I)
 carbanion,MC 66a,Alcohol by addition of an aryl metal to a carbonyl (Cl)
 carbanion,MC 66b,Alcohol by addition of an aryl metal to a carbonyl (Br)
 carbanion,MC 66c,Alcohol by addition of an aryl metal to a carbonyl (I)
+carbanion,MC 66d,Alcohol by addition of an alkyl Grignard to an aryl carbonyl (Cl)
+carbanion,MC 66e,Alcohol by addition of an alkyl Grignard to an aryl carbonyl (Br)
+carbanion,MC 66f,Alcohol by addition of an alkyl Grignard to an aryl carbonyl (I)
 carbanion,MC 97a,Aryl halide by directed metalation ortho to a ring halogen (Cl)
 carbanion,MC 97b,Aryl halide by directed metalation ortho to a ring halogen (Br)
 carbanion,MC 97c,Aryl halide by directed metalation ortho to a ring halogen (I)
+carbanion,MC 124a,Ketone by Grignard addition of an alkyl halide to a Weinreb amide (Cl)
+carbanion,MC 124b,Ketone by Grignard addition of an alkyl halide to a Weinreb amide (Br)
+carbanion,MC 124c,Ketone by Grignard addition of an alkyl halide to a Weinreb amide (I)
+carbanion,MC 124d,Ketone by Grignard addition of an aryl halide to a Weinreb amide (Cl)
+carbanion,MC 124e,Ketone by Grignard addition of an aryl halide to a Weinreb amide (Br)
+carbanion,MC 124f,Ketone by Grignard addition of an aryl halide to a Weinreb amide (I)

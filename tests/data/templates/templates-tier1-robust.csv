@@ -125,9 +125,87 @@ MC 88,[C:1]#[N:2]>>[C:1](=[O])-[NH2:2],Nitrile by dehydration of a primary amide
 MC 96,[C:1](=[O:2])-[NH:3]-[N:4]=[C:5]>>([C:1](=[O:2])-[NH:3]-[NH2:4]).([C:5]=[O]),Acylhydrazone from a hydrazide and a ketone or aldehyde
 MC 105a,[C:1](=[O:2])-!@[O:3]-[CX4:4]>>([C:1](=[O:2])-[Cl]).([OH:3]-[CX4:4]),Ester from an acyl chloride and an alcohol
 MC 105b,[C:1](=[O:2])-!@[O:3]-[c:4]>>([C:1](=[O:2])-[Cl]).([OH:3]-[c:4]),Aryl ester from an acyl chloride and a phenol
-MC 106a,[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Cl]),Tertiary amine by N-alkylation of a dialkylamine (Cl)
-MC 106b,[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Br]),Tertiary amine by N-alkylation of a dialkylamine (Br)
-MC 106c,[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[I]),Tertiary amine by N-alkylation of a dialkylamine (I)
-MC 106d,[c:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([c:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Cl]),Tertiary amine by N-alkylation of an N-alkylaniline (Cl)
-MC 106e,[c:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([c:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Br]),Tertiary amine by N-alkylation of an N-alkylaniline (Br)
-MC 106f,[c:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([c:1]-[NH1:2]-[CX4:3]).([CX4:4]-[I]),Tertiary amine by N-alkylation of an N-alkylaniline (I)
+MC 106a,"[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2,H3:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Cl])",Tertiary amine by N-alkylation of a dialkylamine (Cl)
+MC 106b,"[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2,H3:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Br])",Tertiary amine by N-alkylation of a dialkylamine (Br)
+MC 106c,"[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2,H3:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[I])",Tertiary amine by N-alkylation of a dialkylamine (I)
+MC 106d,"[c:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2,H3:4]>>([c:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Cl])",Tertiary amine by N-alkylation of an N-alkylaniline (Cl)
+MC 106e,"[c:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2,H3:4]>>([c:1]-[NH1:2]-[CX4:3]).([CX4:4]-[Br])",Tertiary amine by N-alkylation of an N-alkylaniline (Br)
+MC 106f,"[c:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2,H3:4]>>([c:1]-[NH1:2]-[CX4:3]).([CX4:4]-[I])",Tertiary amine by N-alkylation of an N-alkylaniline (I)
+Cpl 1c,[#6:5]-[C:1](=[O:4])-!@[NH2;D1:2]>>([#6:5]-[C:1](=[O:4])[OH]).([NH3:2]).(C1CCCCC1N=C=NC1CCCCC1),Primary amide coupling (carboxylic acid + ammonia)
+Cpl 2c,[C:1](=[O:4])-!@[NH2;D1:2]>>([C:1](=[O:4])[O][CH3]).([NH3:2]),Primary amide from methyl ester (ammonolysis)
+Cpl 2d,[C:1](=[O:4])-!@[NH2;D1:2]>>([C:1](=[O:4])[O][CH2][CH3]).([NH3:2]),Primary amide from ethyl ester (ammonolysis)
+MC 52b,[C:1](=[O:2])-[NH:3]-[NH2;D1:4]>>([C:1](=[O:2])-[O][CH2][CH3]).([NH2:3]-[NH2:4]),Acyl hydrazide from an ethyl ester and hydrazine
+Cpl 3,[#6:5]-[C:1](=[O:4])-!@[NH0;D3:2](-[CH3:3])-[O:6]-[CH3:7]>>([#6:5]-[C:1](=[O:4])[OH]).([NH1;D2:2](-[CH3:3])-[O:6]-[CH3:7]).(C1CCCCC1N=C=NC1CCCCC1),"Weinreb amide coupling (carboxylic acid + N,O-dimethylhydroxylamine)"
+Cpl 4,[#6:5]-[C:1](=[O:4])-!@[NH1;D2:2]-[S:3](=[O:6])(=[O:7])-[#6:8]>>([#6:5]-[C:1](=[O:4])[OH]).([NH2;D1:2]-[S:3](=[O:6])(=[O:7])-[#6:8]).(C1CCCCC1N=C=NC1CCCCC1),N-acylsulfonamide coupling (carboxylic acid + primary sulfonamide)
+Cpl 5,[#6:5]-[C:1](=[O:4])-!@[NH1;D2:2]-[NH1;D2:3]-[C:6](=[O:7])-[#6:8]>>([#6:5]-[C:1](=[O:4])[OH]).([NH2;D1:2]-[NH1;D2:3]-[C:6](=[O:7])-[#6:8]).(C1CCCCC1N=C=NC1CCCCC1),Diacylhydrazine coupling (carboxylic acid + acyl hydrazide)
+Cpl 6,[#6:5]-[C:1](=[O:4])-!@[NH1;D2:2]-[O:3]-[#6:6]>>([#6:5]-[C:1](=[O:4])[OH]).([NH2;D1:2]-[O:3]-[#6:6]).(C1CCCCC1N=C=NC1CCCCC1),O-alkylhydroxamate coupling (carboxylic acid + O-alkylhydroxylamine)
+MC 58d,[CH3:4]-[O:3]-[c:2]>>([CH3:4]-[Cl]).([OH:3]-[c:2]),Aryl methyl ether by O-methylation of a phenol (Cl)
+MC 58e,[CH3:4]-[O:3]-[c:2]>>([CH3:4]-[Br]).([OH:3]-[c:2]),Aryl methyl ether by O-methylation of a phenol (Br)
+MC 58f,[CH3:4]-[O:3]-[c:2]>>([CH3:4]-[I]).([OH:3]-[c:2]),Aryl methyl ether by O-methylation of a phenol (I)
+Hartenfeller 29g,[CH1:4](-[#6:5])(-[#6:6])-!@[O:3]-[c:2]>>([CH1:4](-[#6:5])(-[#6:6])-[Cl]).([OH:3]-[c:2]),Williamson aryl ether with secondary alkyl halide (Cl)
+Hartenfeller 29h,[CH1:4](-[#6:5])(-[#6:6])-!@[O:3]-[c:2]>>([CH1:4](-[#6:5])(-[#6:6])-[Br]).([OH:3]-[c:2]),Williamson aryl ether with secondary alkyl halide (Br)
+Hartenfeller 29i,[CH1:4](-[#6:5])(-[#6:6])-!@[O:3]-[c:2]>>([CH1:4](-[#6:5])(-[#6:6])-[I]).([OH:3]-[c:2]),Williamson aryl ether with secondary alkyl halide (I)
+iSCB 65d,[CH2:1]-!@[NH1:2]-[c:3]>>([C:1]-[Cl]).([NH2:2]-[c:3]),Aniline N-alkylation (Cl)
+iSCB 65e,[CH2:1]-!@[NH1:2]-[c:3]>>([C:1]-[Br]).([NH2:2]-[c:3]),Aniline N-alkylation (Br)
+iSCB 65f,[CH2:1]-!@[NH1:2]-[c:3]>>([C:1]-[I]).([NH2:2]-[c:3]),Aniline N-alkylation (I)
+MC 77c,[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[O]-[S](=[O])(=[O])-[CH3]),Tertiary amine by dialkylamine alkylation with a mesylate
+MC 77d,[CX4:1]-[N;H0;D3;+0:2](-[CX4:3])-!@[CX4;H2:4]>>([CX4:1]-[NH1:2]-[CX4:3]).([CX4:4]-[O]-[S](=[O])(=[O])-[c]1[cH][cH][c](-[CH3])[cH][cH]1),Tertiary amine by dialkylamine alkylation with a tosylate
+MC 77e,[CH2:1]-!@[O:2]-[c:3]>>([C:1]-[O]-[S](=[O])(=[O])-[CH3]).([OH:2]-[c:3]),Aryl ether by phenol alkylation with a mesylate
+MC 77f,[CH2:1]-!@[O:2]-[c:3]>>([C:1]-[O]-[S](=[O])(=[O])-[c]1[cH][cH][c](-[CH3])[cH][cH]1).([OH:2]-[c:3]),Aryl ether by phenol alkylation with a tosylate
+MC 113a,[#6:5]-[CH1;D3:1](-[OH:2])-[CH2;D2:3]-!@[NH1;D2:4]-[#6:6]>>([#6:5]-[CH1:1]1-[O:2]-[CH2:3]-1).([NH2;D1:4]-[#6:6]),Beta-amino alcohol by epoxide ring-opening with a primary amine
+MC 113b,[#6:5]-[CH1;D3:1](-[OH:2])-[CH2;D2:3]-!@[NH0;D3:4](-[#6:6])-[#6:7]>>([#6:5]-[CH1:1]1-[O:2]-[CH2:3]-1).([NH1;D2:4](-[#6:6])-[#6:7]),Beta-amino alcohol by epoxide ring-opening with a secondary amine
+MC 25c,"[CH3;D1:1]-[N;H1;D2:3]-[CX4,c:5]>>([CH2:1]=[O]).([N;H2;D1:3]-[*:5]).([BH4-]).(O)",Secondary N-methylamine by reductive amination with formaldehyde
+MC 26b,"[CH3;D1:1]-[N;H0;D3:3](-[CX4,c:5])-[CX4,c:6]>>([CH2:1]=[O]).([N;H1;D2:3](-[*:5])-[*:6]).([BH4-]).(O)",Tertiary N-methylamine by reductive amination with formaldehyde
+MC 25d,[#6:4]-[CH1;D3:1](-[#6:6])-[NH2;D1:3]>>([#6:4]-[C:1](-[#6:6])=[O]).([NH3:3]).([BH4-]).(O),Primary amine by reductive amination of a ketone with ammonia
+MC 25e,[c:4]-[CH1;D3:1](-[#6:6])-!@[N;H1;D2:3]-[#6:5]>>([c:4]-[C:1](-[#6:6])=[O]).([N;H2;D1:3]-[#6:5]).([BH4-]).(O),Secondary amine by reductive amination of an aryl ketone with a primary amine
+MC 26c,[c:4]-[CH1;D3:1](-[#6:6])-!@[N;H0;D3:3](-[CX4:5])-[CX4:7]>>([c:4]-[C:1](-[#6:6])=[O]).([N;H1;D2:3](-[CX4:5])-[CX4:7]).([BH4-]).(O),Tertiary amine by reductive amination of an aryl ketone with a secondary amine
+MC 1d,[c:1]1(-!@[O:2]-[#6:8]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1>>([c:1]1(-[Cl]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol para to an azine nitrogen (Cl)
+MC 1e,[c:1]1(-!@[O:2]-[#6:8]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1>>([c:1]1(-[F]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol para to an azine nitrogen (F)
+MC 1f,[c:1]1(-!@[O:2]-[#6:8]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1>>([c:1]1(-[Br]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol para to an azine nitrogen (Br)
+MC 114a,[c:1]1(-!@[O:2]-[#6:8]):[c:3](-[N+:9](=[O:10])-[O-:11]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3](-[N+:9](=[O:10])-[O-:11]):[c:4]:[c:5]:[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol ortho to nitro on benzene (F)
+MC 114b,[c:1]1(-!@[O:2]-[#6:8]):[c:3](-[N+:9](=[O:10])-[O-:11]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3](-[N+:9](=[O:10])-[O-:11]):[c:4]:[c:5]:[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol ortho to nitro on benzene (Cl)
+MC 114c,[c:1]1(-!@[O:2]-[#6:8]):[c:3]:[c:4]:[c:5](-[N+:9](=[O:10])-[O-:11]):[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3]:[c:4]:[c:5](-[N+:9](=[O:10])-[O-:11]):[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol para to nitro on benzene (F)
+MC 114d,[c:1]1(-!@[O:2]-[#6:8]):[c:3]:[c:4]:[c:5](-[N+:9](=[O:10])-[O-:11]):[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3]:[c:4]:[c:5](-[N+:9](=[O:10])-[O-:11]):[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol para to nitro on benzene (Cl)
+MC 114e,[c:1]1(-!@[O:2]-[#6:8]):[c:3](-[C:9]#[N:10]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3](-[C:9]#[N:10]):[c:4]:[c:5]:[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol ortho to cyano on benzene (F)
+MC 114f,[c:1]1(-!@[O:2]-[#6:8]):[c:3](-[C:9]#[N:10]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3](-[C:9]#[N:10]):[c:4]:[c:5]:[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol ortho to cyano on benzene (Cl)
+MC 114g,[c:1]1(-!@[O:2]-[#6:8]):[c:3]:[c:4]:[c:5](-[C:9]#[N:10]):[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3]:[c:4]:[c:5](-[C:9]#[N:10]):[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol para to cyano on benzene (F)
+MC 114h,[c:1]1(-!@[O:2]-[#6:8]):[c:3]:[c:4]:[c:5](-[C:9]#[N:10]):[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3]:[c:4]:[c:5](-[C:9]#[N:10]):[c:6]:[c:7]:1).([OH:2]-[#6:8]),SNAr with an alcohol or phenol para to cyano on benzene (Cl)
+MC 76e,[c:1]1(-!@[N:2]):[c:3](-[C:8]#[N:9]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3](-[C:8]#[N:9]):[c:4]:[c:5]:[c:6]:[c:7]:1).([N:2]),SNAr with an amine on a benzene bearing an ortho cyano (F)
+MC 76f,[c:1]1(-!@[N:2]):[c:3](-[C:8]#[N:9]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3](-[C:8]#[N:9]):[c:4]:[c:5]:[c:6]:[c:7]:1).([N:2]),SNAr with an amine on a benzene bearing an ortho cyano (Cl)
+MC 76g,[c:1]1(-!@[N:2]):[c:3]:[c:4]:[c:5](-[C:8]#[N:9]):[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3]:[c:4]:[c:5](-[C:8]#[N:9]):[c:6]:[c:7]:1).([N:2]),SNAr with an amine on a benzene bearing a para cyano (F)
+MC 76h,[c:1]1(-!@[N:2]):[c:3]:[c:4]:[c:5](-[C:8]#[N:9]):[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3]:[c:4]:[c:5](-[C:8]#[N:9]):[c:6]:[c:7]:1).([N:2]),SNAr with an amine on a benzene bearing a para cyano (Cl)
+MC 115a,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[n:3]:[a:4]:[a:5]:[a:6]:[a:7]:1>>([c:1]1(-[F]):[n:3]:[a:4]:[a:5]:[a:6]:[a:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole ortho to an azine nitrogen (F)
+MC 115b,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[n:3]:[a:4]:[a:5]:[a:6]:[a:7]:1>>([c:1]1(-[Cl]):[n:3]:[a:4]:[a:5]:[a:6]:[a:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole ortho to an azine nitrogen (Cl)
+MC 115c,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1>>([c:1]1(-[F]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole para to an azine nitrogen (F)
+MC 115d,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1>>([c:1]1(-[Cl]):[a:3]:[a:4]:[n:5]:[a:6]:[a:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole para to an azine nitrogen (Cl)
+MC 115e,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3](-[N+:13](=[O:14])-[O-:15]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3](-[N+:13](=[O:14])-[O-:15]):[c:4]:[c:5]:[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole ortho to nitro on benzene (F)
+MC 115f,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3](-[N+:13](=[O:14])-[O-:15]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3](-[N+:13](=[O:14])-[O-:15]):[c:4]:[c:5]:[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole ortho to nitro on benzene (Cl)
+MC 115g,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3]:[c:4]:[c:5](-[N+:13](=[O:14])-[O-:15]):[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3]:[c:4]:[c:5](-[N+:13](=[O:14])-[O-:15]):[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole para to nitro on benzene (F)
+MC 115h,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3]:[c:4]:[c:5](-[N+:13](=[O:14])-[O-:15]):[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3]:[c:4]:[c:5](-[N+:13](=[O:14])-[O-:15]):[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole para to nitro on benzene (Cl)
+MC 115i,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3](-[C:13]#[N:14]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3](-[C:13]#[N:14]):[c:4]:[c:5]:[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole ortho to cyano on benzene (F)
+MC 115j,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3](-[C:13]#[N:14]):[c:4]:[c:5]:[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3](-[C:13]#[N:14]):[c:4]:[c:5]:[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole ortho to cyano on benzene (Cl)
+MC 115k,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3]:[c:4]:[c:5](-[C:13]#[N:14]):[c:6]:[c:7]:1>>([c:1]1(-[F]):[c:3]:[c:4]:[c:5](-[C:13]#[N:14]):[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole para to cyano on benzene (F)
+MC 115l,[c:1]1(-!@[n;H0;D3:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2):[c:3]:[c:4]:[c:5](-[C:13]#[N:14]):[c:6]:[c:7]:1>>([c:1]1(-[Cl]):[c:3]:[c:4]:[c:5](-[C:13]#[N:14]):[c:6]:[c:7]:1).([nH1;D2:2]2:[a:9]:[a:10]:[a:11]:[a:12]:2),SNAr with an azole para to cyano on benzene (Cl)
+MC 116a,[c:5]-[O:4]-[C:1](=[O:6])-!@[NH1;D2:2]-[#6:3]>>([c:5]-[O:4]-[C:1](=[O:6])-[Cl]).([NH2;D1:2]-[#6:3]),Aryl carbamate from an aryl chloroformate and a primary amine
+MC 116b,[c:5]-[O:4]-[C:1](=[O:6])-!@[NH0;D3:2](-[#6:3])-[#6:7]>>([c:5]-[O:4]-[C:1](=[O:6])-[Cl]).([NH1;D2:2](-[#6:3])-[#6:7]),Aryl carbamate from an aryl chloroformate and a secondary amine
+MC 116c,[CH3:5]-[O:4]-[C:1](=[O:6])-!@[N:2]-[#6:3]>>([CH3:5]-[O:4]-[C:1](=[O:6])-[Cl]).([N:2]-[#6:3]),Methyl carbamate from methyl chloroformate and an amine
+MC 116d,[CH3:7]-[CH2:5]-[O:4]-[C:1](=[O:6])-!@[N:2]-[#6:3]>>([CH3:7]-[CH2:5]-[O:4]-[C:1](=[O:6])-[Cl]).([N:2]-[#6:3]),Ethyl carbamate from ethyl chloroformate and an amine
+MC 117a,[NX3;+0:1]-[C:2](=[O:3])-!@[NH1;D2:4]-[#6:5]>>([N:1]-[C:2](=[O:3])-[O]-[c]1[cH][cH][cH][cH][cH]1).([NH2;D1:4]-[#6:5]),Urea from a phenyl carbamate and a primary amine
+MC 117b,[NX3;+0:1]-[C:2](=[O:3])-!@[NH0;D3:4](-[#6:5])-[#6:6]>>([N:1]-[C:2](=[O:3])-[O]-[c]1[cH][cH][cH][cH][cH]1).([NH1;D2:4](-[#6:5])-[#6:6]),Trisubstituted or tetrasubstituted urea from a phenyl carbamate and a secondary amine
+MC 121,[CH2:1](-[#6:3])-[OH:2]>>([C:1](-[#6:3])(=[O:2])-[OH]).(B).(O),Primary alcohol by borane reduction of a carboxylic acid
+MC 79b,"[CH2,CH3:1]-!@[CH2,CH3:2]>>[C:1]#[C:2]",Alkane by full hydrogenation of an alkyne
+MC 67b,[a:2]:[n+;H0:1](-[O-:5]):[a:3]>>([a:2]:[n;H0;+0:1]:[a:3]).([O;H1;+0:5]OC(=O)c1cccc(Cl)c1),Azine N-oxide by oxidation of an azine
+MC 122,[#6:3]-[C:1](=[O:2])-[OH:4]>>([#6:3]-[CH1:1]=[O:2]).([O-;H0:4][Cl]),Carboxylic acid by oxidation of an aldehyde
+MC 132a,[c:1]-!@[c:2]>>([c:2]-[Cl]).([c:1]-B1OC(C)(C)C(C)(C)O1).(O),Suzuki coupling with a pinacol boronate (Cl)
+MC 132b,[c:1]-!@[c:2]>>([c:2]-[Br]).([c:1]-B1OC(C)(C)C(C)(C)O1).(O),Suzuki coupling with a pinacol boronate (Br)
+MC 132c,[c:1]-!@[c:2]>>([c:2]-[I]).([c:1]-B1OC(C)(C)C(C)(C)O1).(O),Suzuki coupling with a pinacol boronate (I)
+MC 134a,[c:1]-!@[CX3:2]=[CX3:3]>>([c:1]-[Cl]).([C:2](=[C:3])-B(O)O).(O),Suzuki vinylation with a vinylboronic acid (Cl)
+MC 134b,[c:1]-!@[CX3:2]=[CX3:3]>>([c:1]-[Br]).([C:2](=[C:3])-B(O)O).(O),Suzuki vinylation with a vinylboronic acid (Br)
+MC 134c,[c:1]-!@[CX3:2]=[CX3:3]>>([c:1]-[I]).([C:2](=[C:3])-B(O)O).(O),Suzuki vinylation with a vinylboronic acid (I)
+MC 134d,[c:1]-!@[CX3:2]=[CX3:3]>>([c:1]-[Cl]).([C:2](=[C:3])-B1OC(C)(C)C(C)(C)O1).(O),Suzuki vinylation with a vinyl pinacol boronate (Cl)
+MC 134e,[c:1]-!@[CX3:2]=[CX3:3]>>([c:1]-[Br]).([C:2](=[C:3])-B1OC(C)(C)C(C)(C)O1).(O),Suzuki vinylation with a vinyl pinacol boronate (Br)
+MC 134f,[c:1]-!@[CX3:2]=[CX3:3]>>([c:1]-[I]).([C:2](=[C:3])-B1OC(C)(C)C(C)(C)O1).(O),Suzuki vinylation with a vinyl pinacol boronate (I)
+MC 47d,[CX4;H2:1]-[C:2]#[N:3]>>([CX4:1]-[O]-[S](=[O])(=[O])-[CH3]).([C-;H0:2]#[N:3]),Alkyl nitrile by SN2 cyanation of a mesylate
+MC 47e,[CX4;H2:1]-[C:2]#[N:3]>>([CX4:1]-[O]-[S](=[O])(=[O])-[c]1[cH][cH][c](-[CH3])[cH][cH]1).([C-;H0:2]#[N:3]),Alkyl nitrile by SN2 cyanation of a tosylate
+MC 147,[CX4;H2:1]-[I:2]>>([CX4:1]-[Cl]).([I-;H0:2]),Primary alkyl iodide from a chloride by Finkelstein exchange
+FGI 4d,[CH1:1](-[c:2])(-[#6:3])-[Cl:4]>>([CH1:1](-[c:2])(-[#6:3])-[OH]).(O=S([Cl:4])Cl),Secondary benzylic chloride from a secondary benzylic alcohol (SOCl2)
